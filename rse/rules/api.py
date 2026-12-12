@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import ast
 
-from .models import Severity
+from ..models import Severity
 
 
 class ApiRuleMixin:
