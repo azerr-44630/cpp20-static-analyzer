@@ -26,6 +26,7 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         self.lines = source.splitlines()
         self.relative_path = relative_path
         self.findings: list[Finding] = []
+        self.protected_routers = self._find_protected_routers(ast.parse(source))
 
     def _add(
         self, rule_id: str, title: str, severity: Severity, confidence: float,
@@ -151,6 +152,83 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                 "Use an explicit trusted-origin allowlist when credentials are enabled.",
                 "Test preflight and credentialed requests from both allowed and untrusted origins.",
             )
+        self.generic_visit(node)
+
+    @classmethod
+    def _has_dependency(cls, node: ast.AST) -> bool:
+        for child in ast.walk(node):
+            if isinstance(child, ast.Call):
+                name = cls._call_name(child.func)
+                if name.rsplit(".", 1)[-1] in {"Depends", "Security"}:
+                    return True
+        return False
+
+    @classmethod
+    def _find_protected_routers(cls, tree: ast.AST) -> set[str]:
+        protected: set[str] = set()
+        for node in ast.walk(tree):
+            targets: list[ast.expr] = []
+            value: ast.AST | None = None
+            if isinstance(node, ast.Assign):
+                targets, value = node.targets, node.value
+            elif isinstance(node, ast.AnnAssign):
+                targets, value = [node.target], node.value
+            if not isinstance(value, ast.Call):
+                continue
+            if cls._call_name(value.func).rsplit(".", 1)[-1] != "APIRouter":
+                continue
+            if any(
+                keyword.arg == "dependencies" and cls._has_dependency(keyword.value)
+                for keyword in value.keywords
+            ):
+                for target in targets:
+                    if isinstance(target, ast.Name):
+                        protected.add(target.id)
+        return protected
+
+    def _check_route_authorization(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        sensitive_segments = {
+            "admin", "school", "schools", "teacher", "teachers", "student",
+            "students", "class", "classes", "assignment", "assignments",
+            "submission", "submissions", "grade", "grades", "user", "users",
+        }
+        methods = {"get", "post", "put", "patch", "delete"}
+        for decorator in node.decorator_list:
+            if not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute):
+                continue
+            method = decorator.func.attr.lower()
+            if method not in methods:
+                continue
+            path = next(
+                (arg.value for arg in decorator.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)),
+                "",
+            )
+            segments = {part.strip("{}").lower() for part in path.strip("/").split("/") if part}
+            if not segments.intersection(sensitive_segments):
+                continue
+            receiver = self._call_name(decorator.func.value).rsplit(".", 1)[-1]
+            locally_protected = (
+                self._has_dependency(node)
+                or self._has_dependency(decorator)
+                or receiver in self.protected_routers
+            )
+            if locally_protected:
+                continue
+            self._add(
+                "RSE-API-001", "Sensitive API route has no visible local authorization dependency",
+                Severity.INFO, 0.58, "authorization", node,
+                "If no router-level or middleware authorization exists, private records may be exposed.",
+                "The route handles private school, user, class, assignment, submission, or grade data and is not protected elsewhere.",
+                "Verify backend authentication, role checks, object ownership, and tenant scope; do not rely on frontend route guards.",
+                "Add negative API tests for unauthenticated users and users from other schools.",
+            )
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self._check_route_authorization(node)
+        self.generic_visit(node)
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self._check_route_authorization(node)
         self.generic_visit(node)
 
     def visit_Assign(self, node: ast.Assign) -> None:
