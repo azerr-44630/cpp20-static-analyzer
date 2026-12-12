@@ -26,7 +26,9 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         self.lines = source.splitlines()
         self.relative_path = relative_path
         self.findings: list[Finding] = []
-        tree = ast.parse(source)\n        self.protected_routers = self._find_protected_routers(tree)\n        self.role_protected_routers = self._find_role_protected_routers(tree)
+        tree = ast.parse(source)
+        self.protected_routers = self._find_protected_routers(tree)
+        self.role_protected_routers = self._find_role_protected_routers(tree)
 
     def _add(
         self, rule_id: str, title: str, severity: Severity, confidence: float,
