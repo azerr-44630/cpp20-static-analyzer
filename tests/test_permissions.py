@@ -51,15 +51,15 @@ class ReadOnlyScopeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "app.py"
-            source.write_text("value = 42\\n", encoding="utf-8")
+            source.write_text("value = 42\n", encoding="utf-8")
             scope = ReadOnlyScope(root)
-            self.assertEqual(scope.read_text(source), "value = 42\\n")
+            self.assertEqual(scope.read_text(source), "value = 42\n")
 
     def test_read_text_rejects_non_utf8_content(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "app.py"
-            source.write_bytes(b"\\xff\\xfe")
+            source.write_bytes(b"\xff\xfe")
             with self.assertRaises(ScopeViolation):
                 ReadOnlyScope(root).read_text(source)
 
