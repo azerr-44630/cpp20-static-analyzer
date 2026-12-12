@@ -109,8 +109,8 @@ export function analyzeSource(source, fileName = "source.tsx") {
           "Remove dynamic evaluation or constrain the input to a non-executable data format.");
       }
       if (ts.isPropertyAccessExpression(callee) && callee.name.text === "setItem" &&
-          ts.isPropertyAccessExpression(callee.expression) &&
-          ["localStorage", "sessionStorage"].includes(callee.expression.name.text) &&
+          ts.isIdentifier(callee.expression) &&
+          ["localStorage", "sessionStorage"].includes(callee.expression.text) &&
           node.arguments.length >= 2 && isSensitiveLiteral(node.arguments[0])) {
         add("RSE-FE-002", node, "Sensitive value stored in browser storage",
           "A token/credential-like storage key is written to localStorage or sessionStorage.",
