@@ -2,7 +2,7 @@
 
 RSE is a read-only, evidence-driven security analysis foundation intended for defensive review of Rahat Öyrən source code.
 
-See [the implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) for delivery gates and the next execution sequence.
+See [the implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) for delivery gates and the next execution sequence. The [frontend analysis design](docs/FRONTEND_ANALYSIS_DESIGN.md) documents the planned React/TypeScript parser and review rules.
 
 ## Safety model
 
@@ -47,6 +47,9 @@ python -m unittest discover -s tests -v
 - `RSE-AUTH-001`: JWT decode explicitly disables expiration verification.
 - `RSE-AUTH-002`: JWT decode explicitly disables issuer or audience verification.
 - `RSE-AUTH-003`: reset/verification-token context uses Python's non-cryptographic `random` module.
+- `RSE-AUTH-004`: low-confidence review signal when a password-reset/email-verification handler has no visible expiry check.
+- `RSE-AUTH-005`: low-confidence review signal when a password-reset/email-verification handler has no visible single-use invalidation.
+- `RSE-AUTH-006`: informational review signal when a login/reset/verification route has no visible rate-limit control.
 
 Python checks use the standard-library AST parser; scanned modules are never imported or executed. Multiline calls are analyzed, while comments and ordinary string literals are not treated as executable syntax.
 
