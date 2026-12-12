@@ -338,7 +338,7 @@ def scan_source_snapshot(files: Iterable[tuple[str, str]]) -> list[Finding]:
             raise ValueError("snapshot exceeds the maximum file count")
         if not isinstance(raw_path, str) or not isinstance(source, str):
             raise ValueError("snapshot paths and contents must be strings")
-        if not raw_path or "\\\\" in raw_path or raw_path.startswith("/"):
+        if not raw_path or "\\\\" in raw_path or "\\x00" in raw_path or raw_path.startswith("/"):
             raise ValueError("snapshot paths must be relative POSIX paths")
         parts = raw_path.split("/")
         if any(part in {"", ".", ".."} for part in parts):
@@ -346,7 +346,7 @@ def scan_source_snapshot(files: Iterable[tuple[str, str]]) -> list[Finding]:
         path = PurePosixPath(raw_path)
         if path.is_absolute() or path.as_posix() != raw_path:
             raise ValueError("snapshot path is not normalized")
-        if parts[0].endswith(":"):
+        if len(parts[0]) >= 2 and parts[0][1] == ":":
             raise ValueError("absolute or drive-qualified paths are not allowed")
         if any(part in DEFAULT_EXCLUDED_DIRS for part in parts[:-1]):
             raise ValueError("snapshot contains an excluded directory")
