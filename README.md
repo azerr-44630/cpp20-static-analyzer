@@ -7,6 +7,7 @@ RSE is a read-only, evidence-driven security analysis foundation intended for de
 - Explicit local repository root; no implicit target discovery.
 - Read-only source inspection only.
 - Path traversal and symlink inputs are rejected.
+- Source reads use no-follow file descriptors and descriptor-relative traversal where the platform supports it; file type and size are rechecked before reading.
 - Environment secrets, databases, dependency trees, and build outputs are excluded.
 - No network scanning, exploitation, arbitrary command execution, automatic fixes, or deployment.
 - Findings are heuristic review signals, not proof of exploitability.
