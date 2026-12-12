@@ -82,6 +82,65 @@ function propertyPath(node) {
   return "";
 }
 
+function unwrapExpression(node) {
+  let current = node;
+  while (current && (ts.isParenthesizedExpression(current) ||
+      ts.isAsExpression(current) || ts.isTypeAssertionExpression(current) ||
+      ts.isNonNullExpression(current) || ts.isSatisfiesExpression(current))) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function isRecognizedHtmlSanitizer(node) {
+  const expression = unwrapExpression(node);
+  return Boolean(expression && ts.isCallExpression(expression) &&
+    ts.isPropertyAccessExpression(expression.expression) &&
+    expression.expression.expression.getText() === "DOMPurify" &&
+    expression.expression.name.text === "sanitize" &&
+    expression.arguments.length >= 1);
+}
+
+function isConstDeclaration(node) {
+  return ts.isVariableDeclaration(node) &&
+    ts.isIdentifier(node.name) &&
+    node.parent && ts.isVariableDeclarationList(node.parent) &&
+    (node.parent.flags & ts.NodeFlags.Const) !== 0;
+}
+
+function sanitizedHtmlNames(nodes) {
+  const safeNames = new Set();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const node of nodes) {
+      if (!isConstDeclaration(node) || !node.initializer || safeNames.has(node.name.text)) continue;
+      const initializer = unwrapExpression(node.initializer);
+      if (isRecognizedHtmlSanitizer(initializer) ||
+          (ts.isIdentifier(initializer) && safeNames.has(initializer.text))) {
+        safeNames.add(node.name.text);
+        changed = true;
+      }
+    }
+  }
+  return safeNames;
+}
+
+function isSanitizedHtmlValue(node, safeNames) {
+  const expression = unwrapExpression(node);
+  if (!expression) return false;
+  if (isRecognizedHtmlSanitizer(expression)) return true;
+  if (ts.isIdentifier(expression) && safeNames.has(expression.text)) return true;
+  if (ts.isObjectLiteralExpression(expression)) {
+    const htmlProperty = expression.properties.find(property =>
+      ts.isPropertyAssignment(property) &&
+      (property.name.getText() === "__html" ||
+       (ts.isStringLiteralLike(property.name) && property.name.text === "__html")));
+    return Boolean(htmlProperty && isSanitizedHtmlValue(htmlProperty.initializer, safeNames));
+  }
+  return false;
+}
+
 function isTaintedExpression(node, taintedNames) {
   if (ts.isIdentifier(node) && taintedNames.has(node.text)) return true;
   const pathValue = propertyPath(node);
@@ -120,6 +179,7 @@ function analyzeTaintedFlows(sourceFile, add) {
     const nodes = [];
     walkScope(scope, scope, node => nodes.push(node));
     const taintedNames = new Set();
+    const safeHtmlNames = sanitizedHtmlNames(nodes);
     let changed = true;
     while (changed) {
       changed = false;
@@ -185,7 +245,9 @@ function analyzeTaintedFlows(sourceFile, add) {
         sinkExpression = node.arguments?.[node.arguments.length - 1] ?? null;
         sinkTitle = "User-controlled data may reach the Function constructor";
       }
-      if (sinkExpression && isTaintedExpression(sinkExpression, taintedNames)) {
+      const htmlSink = sinkTitle.includes("innerHTML") || sinkTitle.includes("dangerouslySetInnerHTML");
+      if (sinkExpression && !(htmlSink && isSanitizedHtmlValue(sinkExpression, safeHtmlNames)) &&
+          isTaintedExpression(sinkExpression, taintedNames)) {
         add(
           "RSE-FE-006", sinkExpression, sinkTitle,
           "A source-like browser/request value reaches a security-sensitive sink through local variable assignments.",

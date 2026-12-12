@@ -52,3 +52,13 @@ The scan command emits JSON findings and skipped-file diagnostics. Only explicit
 ## Initial intra-procedural taint prototype
 
 `RSE-FE-006` tracks selected browser/request sources (`location.search`, `location.href`, `event.target.value`, `req.query`, `request.url`) through simple local variable assignments and aliases within one function scope. It reports when such values reach selected HTML, dynamic-code, credential-like storage, or sensitive URL-parameter sinks. It does not perform interprocedural analysis, control-flow/path-sensitive reasoning, destructuring or object-field tracking, framework-specific source discovery, or sanitizer modeling. Findings are low-confidence review signals; a recognized sanitizer is not automatically treated as safe.
+
+
+## Narrow HTML sanitizer recognition
+
+The taint prototype recognizes only an explicit `DOMPurify.sanitize(value)` call as a sanitizer for HTML sinks. A `const` initialized by that call, and further `const` aliases of that value, are treated as sanitized for `innerHTML` and JSX `dangerouslySetInnerHTML` flow reporting. This recognition is deliberately narrow:
+- A generic function named `sanitize` is not trusted.
+- Sanitizer recognition suppresses only the `RSE-FE-006` taint-flow signal at HTML sinks; `RSE-FE-001` remains as a review prompt.
+- It does not sanitize values for `eval`, `Function`, credential storage, URL parameters, or other contexts.
+- It does not validate DOMPurify configuration, hooks, version, or runtime behavior. Human review is still required.
+- Reassignment-based aliases and imported/renamed sanitizer bindings are not modeled.
