@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://rah at.invalid/rse/schemas/analysis-job-response.v1.schema.json",
+  "$id": "https://schemas.rahatoyren.invalid/rse/schemas/analysis-job-response.v1.schema.json",
   "title": "RSE Analysis Job Response v1",
   "type": "object",
   "additionalProperties": false,
