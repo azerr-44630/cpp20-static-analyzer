@@ -55,6 +55,17 @@ class ScannerTests(unittest.TestCase):
             self.assertEqual(findings[0].id, "RSE-PY-004")
             self.assertEqual(findings[0].location, "db.py:2")
 
+
+    def test_detects_sqlalchemy_text_wrapped_interpolated_query(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "db.py").write_text(
+                'session.execute(text(f"SELECT * FROM students WHERE id={student_id}"))\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual([finding.id for finding in findings], ["RSE-PY-004"])
+
     def test_detects_multiline_calls_and_ignores_comments_and_plain_strings(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
