@@ -63,7 +63,7 @@ class SourceSnapshotTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "file count"):
             scan_source_snapshot(too_many)
 
-        aggregate = [(f"src/file_{index}.txt", "x" * 900_000) for index in range(6)]
+        aggregate = [(f"src/file_{index}.py", "x" * 900_000) for index in range(6)]
         with self.assertRaisesRegex(ValueError, "aggregate size"):
             scan_source_snapshot(aggregate)
 
