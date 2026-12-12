@@ -18,7 +18,7 @@ Build a defensive analyzer tailored to Rahat Öyrən's security model. RSE must 
 | G2 — API authorization review | Identify sensitive FastAPI-style routes without visible local/router-level dependencies | Initial | Informational-only rule; global middleware and external policy are not inferred |
 | G3 — Tenant/RBAC review | Build conservative checks and synthetic examples for school scope, ownership, role assignment, and object-level authorization | Initial | `RSE-API-002` reviews ID-only sensitive-record lookups; `RSE-API-003` reviews sensitive writes without visible role/permission guards; synthetic positive/negative tests added |
 | G4 — Authentication lifecycle review | Password reset, email verification, JWT expiry/issuer/audience, token invalidation, rate-limit review signals | Initial | `RSE-AUTH-001`/`002` review disabled JWT claims; `003` reviews weak randomness; `004`/`005` review visible expiry and single-use invalidation; `006` reviews visible rate-limit controls; synthetic positive/negative tests added |
-| G5 — Frontend review | React/TypeScript checks for unsafe HTML rendering, token exposure patterns, insecure browser storage signals, and API error/data leakage | Design | TypeScript compiler API selected as parser; safe-processing model and initial rule candidates documented in `docs/FRONTEND_ANALYSIS_DESIGN.md`; implementation and parser pinning remain pending |
+| G5 — Frontend review | React/TypeScript AST checks for unsafe HTML rendering, browser credential storage, dynamic code execution, URL credential exposure, and console leakage | Initial | Isolated TypeScript compiler API scanner added under `frontend/`; Node 24, TypeScript 5.9.3, lockfile, CLI, and synthetic positive/negative tests added; interprocedural taint analysis remains out of scope |
 | G6 — Reporting and regression | Stable JSON report, severity/confidence summaries, baseline comparison, reproducible rule metadata | Planned | Snapshot tests and documented report schema |
 | G7 — Controlled integration proposal | Read-only integration design with explicit input scope and no target writes | Blocked by scope gate | Separate written approval before any target-repository access |
 
@@ -39,9 +39,16 @@ Completed in the current foundation pass:
 - Current validation: 49 unit tests pass; push and pull-request CI both pass on the current branch head.
 
 Next:
-1. Introduce separate, testable rule modules before the Python scanner grows further.
-2. Implement a TypeScript compiler API-backed parser in an isolated analyzer package, with a pinned Node LTS version, exact package version, committed lockfile, and no execution of scanned code.
-3. Add React/TypeScript AST rules with positive/negative synthetic fixtures.
+Completed in the current frontend pass:
+- Added an isolated TypeScript compiler API scanner with a pinned Node 24 runtime line and TypeScript 5.9.3 dependency/lockfile.
+- Added initial AST rules RSE-FE-001 through RSE-FE-005 and positive/negative synthetic tests.
+- Added bounded, read-only file traversal and a JSON CLI; inspected code is never executed.
+- Added Node test execution to CI alongside the Python suite.
+
+Next:
+1. Validate the new Node CI job and adjust the lockfile if npm reports reproducibility issues.
+2. Add focused tests for symlink rejection, oversized files, and the CLI's explicit-root behavior.
+3. Split the growing Python scanner into independently testable rule modules.
 4. Expand report metadata and regression baselines only after the rule set is stable.
 
 ## Non-negotiable boundaries
