@@ -196,12 +196,21 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
             "check_permission", "authorize", "authorize_role", "has_role",
             "assert_role", "require_permission",
         }
+        def is_guard_name(name: str) -> bool:
+            lowered = name.lower()
+            return lowered in guard_names or (
+                lowered.startswith("require_")
+                and any(term in lowered for term in ("admin", "teacher", "director", "role", "permission"))
+            )
+
         for child in ast.walk(node):
             if isinstance(child, ast.Call):
                 leaf = cls._call_name(child.func).rsplit(".", 1)[-1].lower()
-                if leaf in guard_names or (
-                    leaf.startswith("require_")
-                    and any(term in leaf for term in ("admin", "teacher", "director", "role", "permission"))
+                if is_guard_name(leaf):
+                    return True
+                if leaf in {"depends", "security"} and any(
+                    isinstance(part, ast.Name) and is_guard_name(part.id)
+                    for part in ast.walk(child)
                 ):
                     return True
             if isinstance(child, ast.Compare):
