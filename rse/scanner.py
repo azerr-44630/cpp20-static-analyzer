@@ -122,7 +122,17 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                 "Add negative tests for unsigned and incorrectly signed tokens.",
             )
 
-        if leaf_name == "CORSMiddleware" and self._has_cors_wildcard_credentials(node):
+        is_cors_middleware = (
+            leaf_name == "CORSMiddleware"
+            or (
+                leaf_name == "add_middleware"
+                and any(
+                    isinstance(arg, ast.Name) and arg.id == "CORSMiddleware"
+                    for arg in node.args
+                )
+            )
+        )
+        if is_cors_middleware and self._has_cors_wildcard_credentials(node):
             self._add(
                 "RSE-PY-006", "CORS allows wildcard origins with credentials",
                 Severity.HIGH, 0.96, "configuration", node,
