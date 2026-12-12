@@ -86,6 +86,19 @@ Each finding must contain:
 
 A heuristic result must never be labeled a confirmed vulnerability by default. A missing result means only that no enabled rule emitted a finding; it is not proof that the code is secure.
 
+
+## 5.1 Mapping from the current analyzer model
+
+The current `Finding` model is not identical to the wire schema. The service adapter must normalize it explicitly; it must not silently serialize internal dataclasses as the public API:
+
+- Map internal severity values `Critical`, `High`, `Medium`, `Low`, and `Informational` to wire values `critical`, `high`, `medium`, `low`, and `informational`.
+- Preserve the numeric confidence score in the inclusive range `0.0–1.0`; do not convert it to an invented confidence band.
+- Parse the current `path:line` location string into `location.path` and `location.start_line`. Omit `end_line` unless a rule provides one.
+- Map the current `New` finding status to wire status `new`. Do not expose internal review-state values as API values until their workflow semantics are defined.
+- Populate `rule_version` from a maintained rule registry/version map. If no version is available, fail report construction rather than inventing one.
+
+For queued/running jobs, `findings` is an empty array and `error` is null. For completed jobs, `error` is null. For failed jobs, `findings` is an empty array and `error` is a stable error object.
+
 ## 6. Errors
 
 Use stable error codes: `invalid_request`, `unauthorized`, `forbidden`, `payload_too_large`, `rate_limited`, `conflict`, `job_not_found`, `analysis_failed`, `temporarily_unavailable`.
