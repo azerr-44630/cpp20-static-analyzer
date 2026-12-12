@@ -139,6 +139,26 @@ class ScannerTests(unittest.TestCase):
             )
             self.assertEqual(scan_repository(root), [])
 
+
+    def test_detects_literal_jwt_signing_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                'token = jwt.encode(payload, "prod-signing-key-123", algorithm="HS256")\\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual([finding.id for finding in findings], ["RSE-PY-007"])
+
+    def test_does_not_flag_jwt_decode_public_key_literal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                'claims = jwt.decode(token, "public-key-material-123", algorithms=["RS256"])\\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(scan_repository(root), [])
+
     def test_skips_invalid_python_without_crashing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
