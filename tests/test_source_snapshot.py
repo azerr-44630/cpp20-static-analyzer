@@ -7,7 +7,7 @@ class SourceSnapshotTests(unittest.TestCase):
     def test_scans_python_source_without_filesystem_access(self):
         findings = scan_source_snapshot([
             ("backend/api.py", "import requests\nrequests.get(url, verify=False)\n"),
-            ("README.md", "requests.get(url, verify=False)"),
+            ("backend/types.pyi", "class User: ..."),
         ])
         self.assertEqual([finding.id for finding in findings], ["RSE-PY-001"])
         self.assertEqual(findings[0].location, "backend/api.py:2")
@@ -47,8 +47,8 @@ class SourceSnapshotTests(unittest.TestCase):
                     scan_source_snapshot([(path, "secret")])
 
     def test_rejects_disallowed_file_types_and_duplicate_paths(self):
-        with self.assertRaisesRegex(ValueError, "disallowed"):
-            scan_source_snapshot([("binary.exe", "not source")])
+        with self.assertRaisesRegex(ValueError, "Python source"):
+            scan_source_snapshot([("README.md", "not Python source")])
         with self.assertRaisesRegex(ValueError, "duplicate"):
             scan_source_snapshot([("src/api.py", "pass"), ("src/api.py", "pass")])
 
