@@ -99,7 +99,7 @@ class ScannerTests(unittest.TestCase):
             root = Path(tmp)
             (root / "auth.py").write_text(
                 'claims = jwt.decode(token, key, algorithms=["HS256"], '
-                'options={"verify_signature": False})\\n',
+                'options={"verify_signature": False})\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
@@ -111,7 +111,7 @@ class ScannerTests(unittest.TestCase):
             root = Path(tmp)
             (root / "auth.py").write_text(
                 'claims = jwt.decode(token, key, algorithms=["HS256"], '
-                'options={"verify_signature": True})\\n',
+                'options={"verify_signature": True})\n',
                 encoding="utf-8",
             )
             self.assertEqual(scan_repository(root), [])
@@ -121,7 +121,7 @@ class ScannerTests(unittest.TestCase):
             root = Path(tmp)
             (root / "app.py").write_text(
                 'app.add_middleware(CORSMiddleware, allow_origins=["*"], '
-                'allow_credentials=True, allow_methods=["*"], allow_headers=["*"])\\n',
+                'allow_credentials=True, allow_methods=["*"], allow_headers=["*"])\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
@@ -132,9 +132,9 @@ class ScannerTests(unittest.TestCase):
             root = Path(tmp)
             (root / "app.py").write_text(
                 'app.add_middleware(CORSMiddleware, allow_origins=["https://school.example"], '
-                'allow_credentials=True)\\n'
+                'allow_credentials=True)\n'
                 'app.add_middleware(CORSMiddleware, allow_origins=["*"], '
-                'allow_credentials=False)\\n',
+                'allow_credentials=False)\n',
                 encoding="utf-8",
             )
             self.assertEqual(scan_repository(root), [])
