@@ -112,6 +112,16 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         ):
             self._add_sql(node)
 
+        if self._is_jwt_call(call_name) and self._has_literal_jwt_key(node):
+            self._add(
+                "RSE-PY-007", "JWT signing or verification uses a literal key",
+                Severity.HIGH, 0.91, "secret-management", node,
+                "A key embedded in source may be exposed through repository access and history.",
+                "The literal is an active signing or verification key rather than a placeholder or test fixture.",
+                "Load the key from managed secret configuration, rotate any exposed key, and avoid logging it.",
+                "Search repository history and deployment configuration for the key without printing its value.",
+            )
+
         if self._is_jwt_decode(call_name) and self._jwt_signature_disabled(node):
             self._add(
                 "RSE-PY-005", "JWT signature verification is explicitly disabled",
@@ -171,6 +181,26 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                     "Verify the value is not a placeholder and check repository history safely.",
                 )
                 return
+
+    @staticmethod
+    def _is_jwt_call(call_name: str) -> bool:
+        return (
+            call_name in {"jwt.decode", "jwt.encode", "jose.jwt.decode", "jose.jwt.encode"}
+            or call_name.endswith(".jwt.decode")
+            or call_name.endswith(".jwt.encode")
+        )
+
+    @classmethod
+    def _has_literal_jwt_key(cls, node: ast.Call) -> bool:
+        if len(node.args) < 2:
+            return False
+        key = cls._string_value(node.args[1])
+        if key is None or len(key.strip()) < 8:
+            return False
+        normalized = key.strip().lower()
+        return normalized not in _PLACEHOLDERS and not normalized.startswith(
+            ("test_", "example_", "your_", "changeme")
+        )
 
     @staticmethod
     def _is_jwt_decode(call_name: str) -> bool:
