@@ -342,7 +342,7 @@ def scan_file(scope: ReadOnlyScope, path: Path) -> list[Finding]:
     if safe_path.suffix.lower() not in {".py", ".pyi"}:
         return []
     try:
-        source = safe_path.read_text(encoding="utf-8")
+        source = scope.read_text(safe_path)
         tree = ast.parse(source, filename=safe_path.name)
     except (UnicodeDecodeError, OSError, SyntaxError, ValueError):
         return []
