@@ -1,0 +1,42 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from rse.scanner import scan_repository
+
+
+class ScannerTests(unittest.TestCase):
+    def test_detects_known_patterns_and_reports_relative_location(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "api.py").write_text(
+                "import requests\nrequests.get(url, verify=False)\nsubprocess.run(cmd, shell=True)\n",
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual({finding.id for finding in findings}, {"RSE-PY-001", "RSE-PY-002"})
+            self.assertTrue(all(finding.location.startswith("api.py:") for finding in findings))
+
+    def test_ignores_env_and_dependency_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".env").write_text("password='abcdefghi'", encoding="utf-8")
+            vendor = root / "node_modules"
+            vendor.mkdir()
+            (vendor / "bad.py").write_text("requests.get(url, verify=False)", encoding="utf-8")
+            self.assertEqual(scan_repository(root), [])
+
+    def test_reports_possible_interpolated_sql(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "db.py").write_text(
+                'query = f"SELECT * FROM users WHERE id = {user_id}"\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual(len(findings), 1)
+            self.assertEqual(findings[0].id, "RSE-PY-004")
+
+
+if __name__ == "__main__":
+    unittest.main()
