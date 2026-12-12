@@ -34,6 +34,8 @@ python -m unittest discover -s tests -v
 - `RSE-PY-001`: TLS verification disabled (`verify=False`).
 - `RSE-PY-002`: subprocess shell usage (`shell=True`).
 - `RSE-PY-003`: possible hard-coded credential assignment.
-- `RSE-PY-004`: possible SQL built using f-string interpolation.\n\nPython checks use the standard-library AST parser; scanned modules are never imported or executed. Multiline calls are analyzed, while comments and ordinary string literals are not treated as executable syntax.
+- `RSE-PY-004`: possible SQL built using f-string interpolation.
+- `RSE-PY-005`: JWT signature verification explicitly disabled in recognized decode calls.
+- `RSE-PY-006`: wildcard CORS origins combined with credentialed requests.\n\nPython checks use the standard-library AST parser; scanned modules are never imported or executed. Multiline calls are analyzed, while comments and ordinary string literals are not treated as executable syntax.
 
 These checks are intentionally conservative and require human validation. The scanner does not execute inspected code.
