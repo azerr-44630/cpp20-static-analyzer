@@ -293,6 +293,38 @@ class ScannerTests(unittest.TestCase):
             findings = scan_repository(root)
             self.assertNotIn("RSE-API-003", {finding.id for finding in findings})
 
+    def test_detects_jwt_expiration_verification_disabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                'claims = jwt.decode(token, key, algorithms=["HS256"], options={"verify_exp": False})\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual([finding.id for finding in findings], ["RSE-AUTH-001"])
+            self.assertEqual(findings[0].severity.value, "High")
+
+    def test_detects_jwt_issuer_and_audience_verification_disabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                'claims = jwt.decode(token, key, algorithms=["HS256"], '
+                'options={"verify_aud": False, "verify_iss": False})\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual([finding.id for finding in findings], ["RSE-AUTH-002"])
+
+    def test_does_not_flag_jwt_with_expiry_issuer_and_audience_checks_enabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                'claims = jwt.decode(token, key, algorithms=["HS256"], '
+                'options={"verify_exp": True, "verify_aud": True, "verify_iss": True})\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(scan_repository(root), [])
+
     def test_skips_invalid_python_without_crashing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
