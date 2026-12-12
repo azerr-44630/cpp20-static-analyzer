@@ -26,7 +26,7 @@ class SourceSnapshotTests(unittest.TestCase):
             "C:/repo/api.py",
             "C:api.py",
             "backend/./api.py",
-            "backend/\\x00api.py",
+            "backend/" + chr(0) + "api.py",
         ]
         for path in paths:
             with self.subTest(path=path):
