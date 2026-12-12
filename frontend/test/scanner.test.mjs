@@ -72,3 +72,49 @@ test("skips files larger than the configured read limit", () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test("tracks browser input through local aliases into innerHTML", () => {
+  const source = [
+    "function render(event) {",
+    "  const raw = event.target.value;",
+    "  const alias = raw;",
+    "  element.innerHTML = alias;",
+    "}"
+  ].join("\n");
+  const result = analyzeSource(source, "view.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id).sort(), ["RSE-FE-001", "RSE-FE-006"]);
+});
+
+test("tracks location search into eval within the same function", () => {
+  const source = [
+    "function run() {",
+    "  const query = location.search;",
+    "  const next = query;",
+    "  eval(next);",
+    "}"
+  ].join("\n");
+  const result = analyzeSource(source, "router.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id).sort(), ["RSE-FE-003", "RSE-FE-006"]);
+});
+
+test("does not leak taint between separate function scopes", () => {
+  const source = [
+    "function first() { const raw = location.search; }",
+    "function second() { element.innerHTML = raw; }"
+  ].join("\n");
+  const result = analyzeSource(source, "scopes.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id), ["RSE-FE-001"]);
+});
+
+test("tracks URLSearchParams input into a credential-like storage value", () => {
+  const source = [
+    "function save() {",
+    "  const params = new URLSearchParams(location.search);",
+    "  const value = params.get('access_token');",
+    "  localStorage.setItem('access_token', value);",
+    "}"
+  ].join("\n");
+  const result = analyzeSource(source, "auth.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id).sort(), ["RSE-FE-002", "RSE-FE-006"]);
+});
