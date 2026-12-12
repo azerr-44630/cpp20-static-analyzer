@@ -337,6 +337,17 @@ class ScannerTests(unittest.TestCase):
             self.assertEqual([finding.id for finding in findings], ["RSE-AUTH-003"])
             self.assertEqual(findings[0].severity.value, "Medium")
 
+    def test_detects_noncryptographic_random_in_async_email_verification_flow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                'async def create_email_verification_token():\\n'
+                '    return str(random.getrandbits(64))\\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual([finding.id for finding in findings], ["RSE-AUTH-003"])
+
     def test_does_not_flag_secrets_token_in_password_reset_flow(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
