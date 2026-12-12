@@ -93,6 +93,52 @@ class ScannerTests(unittest.TestCase):
             )
             self.assertEqual(scan_repository(root), [])
 
+
+    def test_detects_jwt_signature_verification_disabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                'claims = jwt.decode(token, key, algorithms=["HS256"], '
+                'options={"verify_signature": False})\\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual([finding.id for finding in findings], ["RSE-PY-005"])
+            self.assertEqual(findings[0].severity.value, "Critical")
+
+    def test_does_not_flag_jwt_with_signature_verification_enabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                'claims = jwt.decode(token, key, algorithms=["HS256"], '
+                'options={"verify_signature": True})\\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(scan_repository(root), [])
+
+    def test_detects_cors_wildcard_with_credentials(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "app.py").write_text(
+                'app.add_middleware(CORSMiddleware, allow_origins=["*"], '
+                'allow_credentials=True, allow_methods=["*"], allow_headers=["*"])\\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual([finding.id for finding in findings], ["RSE-PY-006"])
+
+    def test_does_not_flag_explicit_cors_origins_or_disabled_credentials(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "app.py").write_text(
+                'app.add_middleware(CORSMiddleware, allow_origins=["https://school.example"], '
+                'allow_credentials=True)\\n'
+                'app.add_middleware(CORSMiddleware, allow_origins=["*"], '
+                'allow_credentials=False)\\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(scan_repository(root), [])
+
     def test_skips_invalid_python_without_crashing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
