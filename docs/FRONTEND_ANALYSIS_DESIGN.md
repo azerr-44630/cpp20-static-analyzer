@@ -62,3 +62,14 @@ The taint prototype recognizes only an explicit `DOMPurify.sanitize(value)` call
 - It does not sanitize values for `eval`, `Function`, credential storage, URL parameters, or other contexts.
 - It does not validate DOMPurify configuration, hooks, version, or runtime behavior. Human review is still required.
 - Reassignment-based aliases and imported/renamed sanitizer bindings are not modeled.
+
+
+## Bounded same-file interprocedural taint prototype
+
+The current RSE-FE-006 prototype adds conservative summaries for uniquely named local function declarations in the same source file:
+- Tainted arguments can seed the corresponding simple identifier parameter when a local call site passes a tainted value.
+- A parameter is summarized as return-tainting only when the analyzer can trace it through local aliases to a return expression.
+- Summaries and call-site parameter propagation iterate with a fixed bound; function declarations with ambiguous duplicate names and declarations with more than eight parameters are excluded.
+- Function aliases, imported functions, methods, callbacks, destructured parameters, object-field flows, recursion-sensitive path reasoning, and cross-file calls are not modeled.
+- A function parameter is not considered tainted merely because the function contains a sink; a tainted call argument must reach it.
+- Findings remain low-confidence review signals. The analyzer does not execute inspected code or infer runtime dispatch.
