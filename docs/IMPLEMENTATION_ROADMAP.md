@@ -1,0 +1,49 @@
+# RSE Implementation Roadmap
+
+**Project:** Rahat Security Engine (RSE)  
+**Working branch:** `security-engine-foundation`  
+**Operating mode:** Read-only analysis, synthetic fixtures, evidence-first findings  
+**Last updated:** 2026-12-12
+
+## Mission
+
+Build a defensive analyzer tailored to Rahat Öyrən's security model. RSE must identify review-worthy weaknesses without executing target code, reading production data, probing networks, modifying the target application, or deploying changes.
+
+## Delivery gates
+
+| Gate | Scope | Status | Exit evidence |
+|---|---|---|---|
+| G0 — Repository safety foundation | Scope allowlist, path traversal protection, symlink handling, bounded reads, audit redaction, CI | Complete | Unit tests and CI pass |
+| G1 — Python security signals | TLS verification, subprocess shell use, likely literal credentials, interpolated SQL, JWT verification, JWT signing keys, credentialed wildcard CORS | Complete | Rule-specific positive and negative tests |
+| G2 — API authorization review | Identify sensitive FastAPI-style routes without visible local/router-level dependencies | Initial | Informational-only rule; global middleware and external policy are not inferred |
+| G3 — Tenant/RBAC review | Build conservative checks and synthetic examples for school scope, ownership, role assignment, and object-level authorization | Planned | Explicit rule evidence, false-positive boundaries, negative tests |
+| G4 — Authentication lifecycle review | Password reset, email verification, JWT expiry/issuer/audience, token invalidation, rate-limit review signals | Planned | Synthetic fixtures and deterministic rule tests |
+| G5 — Frontend review | React/TypeScript checks for unsafe HTML rendering, token exposure patterns, insecure browser storage signals, and API error/data leakage | Planned | Parser strategy selected; positive/negative tests |
+| G6 — Reporting and regression | Stable JSON report, severity/confidence summaries, baseline comparison, reproducible rule metadata | Planned | Snapshot tests and documented report schema |
+| G7 — Controlled integration proposal | Read-only integration design with explicit input scope and no target writes | Blocked by scope gate | Separate written approval before any target-repository access |
+
+## Current implementation
+
+- Python parsing uses the standard-library AST; scanned source is never imported or executed.
+- File reads are bounded and use no-follow, descriptor-relative opens where supported.
+- Audit JSONL output redacts sensitive fields, including password, passwd, secret, token, API-key, and authorization fields.
+- Findings distinguish severity from confidence. The route authorization review rule is informational, not a confirmed vulnerability.
+- CI runs deterministic unit tests on Python 3.12.
+
+## Immediate execution sequence
+
+1. Finish the authorization-review rule boundary tests, including router-level dependencies and route path variants.
+2. Add synthetic RBAC and tenant-isolation fixtures; do not use real student or school data.
+3. Introduce separate, testable rule modules before the Python scanner grows further.
+4. Add authentication-lifecycle checks with explicit false-positive limits.
+5. Select a safe TypeScript analysis strategy before implementing frontend rules; do not rely on broad regex matches as proof.
+6. Expand report metadata and regression baselines only after the rule set is stable.
+
+## Non-negotiable boundaries
+
+- Work only in this RSE repository and the dedicated feature branch.
+- Never modify `azerr-44630/rahat-oyren` from this workflow.
+- No production systems, production credentials, real student records, network scans, exploitation, or arbitrary command execution.
+- No automatic remediation or deployment.
+- Keep PR #1 open as Draft; do not merge to `main` autonomously.
+- A finding is a review signal unless its evidence and validation establish otherwise.
