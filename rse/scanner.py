@@ -383,4 +383,6 @@ def scan_source_snapshot(files: Iterable[tuple[str, str]]) -> list[Finding]:
         }
         findings.extend(unique.values())
 
+    if file_count == 0:
+        raise ValueError("snapshot must contain at least one file")
     return sorted(findings, key=lambda finding: (finding.location, finding.id))
