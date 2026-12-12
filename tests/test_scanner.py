@@ -199,6 +199,46 @@ class ScannerTests(unittest.TestCase):
             )
             self.assertEqual(scan_repository(root), [])
 
+    def test_flags_id_only_sensitive_record_lookup_without_tenant_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.get("/schools/{school_id}/students/{student_id}")\\n'
+                'async def get_student(student_id: int, session=Depends(get_session)):\\n'
+                '    return session.query(Student).filter(Student.id == student_id).first()\\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            tenant_findings = [finding for finding in findings if finding.id == "RSE-API-002"]
+            self.assertEqual(len(tenant_findings), 1)
+            self.assertEqual(tenant_findings[0].severity.value, "Low")
+            self.assertEqual(tenant_findings[0].category, "tenant-isolation")
+
+    def test_does_not_flag_sensitive_lookup_scoped_to_school(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.get("/students/{student_id}")\\n'
+                'async def get_student(student_id: int, current_user=Depends(get_user), session=Depends(get_session)):\\n'
+                '    return session.query(Student).filter(Student.id == student_id, Student.school_id == current_user.school_id).first()\\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertNotIn("RSE-API-002", {finding.id for finding in findings})
+
+    def test_does_not_flag_lookup_when_recognized_tenant_helper_is_visible(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.get("/students/{student_id}")\\n'
+                'async def get_student(student_id: int, session=Depends(get_session)):\\n'
+                '    assert_school_access(current_user)\\n'
+                '    return session.query(Student).filter(Student.id == student_id).first()\\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertNotIn("RSE-API-002", {finding.id for finding in findings})
+
     def test_skips_invalid_python_without_crashing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
