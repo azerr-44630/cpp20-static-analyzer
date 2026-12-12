@@ -19,13 +19,13 @@ RULES = (
      "Attacker-controlled data reaches the subprocess command.",
      "Prefer argument arrays with shell=False and validate each argument.",
      "Test with metacharacters and verify they remain a single argument."),
-    ("RSE-PY-003", re.compile(r"""(?i)\b(?:password|secret|api_key|token)\s*=\s*['"][^'"]{6,}['"]"""), Severity.HIGH,
+    ("RSE-PY-003", re.compile(r"(?i)\b(password|secret|api_key|token)\s*=\s*['\"]([^'\"]{6,})['\"]"), Severity.HIGH,
      "Possible hard-coded credential", "secret-management", 0.72,
      "A committed credential may be exposed to repository readers and history.",
      "The string is a live credential rather than a placeholder or test fixture.",
      "Move secrets to a secret manager or environment configuration; rotate exposed credentials.",
      "Verify the value is not a placeholder and check repository history safely."),
-    ("RSE-PY-004", re.compile(r"""(?i)f['"][^'"]*\b(?:select|insert|update|delete)\b[^'"]*\{[^}]+\}"""), Severity.MEDIUM,
+    ("RSE-PY-004", re.compile(r"(?i)f['\"][^'\"]*\b(?:select|insert|update|delete)\b[^'\"]*\{[^}]+\}"), Severity.MEDIUM,
      "Possible SQL built with string interpolation", "injection", 0.78,
      "Interpolated values may alter SQL structure.",
      "Interpolated content includes untrusted input and is executed as SQL.",
@@ -49,6 +49,12 @@ def scan_file(scope: ReadOnlyScope, path: Path) -> list[Finding]:
             rule_id, pattern, severity, title, category, confidence, impact, preconditions, recommendation, validation = rule
             match = pattern.search(line)
             if match:
+                if rule_id == "RSE-PY-003":
+                    value = match.group(2).strip().lower()
+                    placeholders = {"sensitive", "redacted", "placeholder", "changeme", "example", "dummy", "none"}
+                    if value in placeholders or value.startswith(("test_", "example_", "your_")):
+                        continue
+                # Evidence is intentionally limited to the matching source line.
                 findings.append(Finding(
                     id=rule_id,
                     title=title,
