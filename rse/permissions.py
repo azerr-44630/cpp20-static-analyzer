@@ -26,6 +26,7 @@ class ReadOnlyScope:
     root: Path
     extensions: frozenset[str] = DEFAULT_EXTENSIONS
     excluded_dirs: frozenset[str] = DEFAULT_EXCLUDED_DIRS
+    max_file_bytes: int = 1_000_000
 
     def __post_init__(self) -> None:
         resolved = self.root.expanduser().resolve(strict=True)
@@ -54,9 +55,12 @@ class ReadOnlyScope:
             raise ScopeViolation("resolved path escaped the configured repository root")
         if not resolved.is_file():
             raise ScopeViolation("only regular files may be read")
-        if resolved.name in SENSITIVE_NAMES or resolved.name.startswith(".env."):
-            if resolved.name != ".env.example":
+        lower_name = resolved.name.lower()
+        if lower_name in SENSITIVE_NAMES or lower_name.startswith(".env."):
+            if lower_name != ".env.example":
                 raise ScopeViolation("sensitive environment files are excluded")
+        if resolved.stat().st_size > self.max_file_bytes:
+            raise ScopeViolation("file exceeds the configured size limit")
         if not any(resolved.name.endswith(ext) for ext in self.extensions):
             raise ScopeViolation("file extension is not in the read allowlist")
         return resolved
