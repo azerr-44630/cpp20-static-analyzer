@@ -159,6 +159,35 @@ class ScannerTests(unittest.TestCase):
             )
             self.assertEqual(scan_repository(root), [])
 
+
+    def test_flags_sensitive_route_without_visible_authorization_dependency(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.get("/schools/{school_id}/students")\n'
+                'async def list_students(school_id: int):\n'
+                '    return []\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual([finding.id for finding in findings], ["RSE-API-001"])
+            self.assertEqual(findings[0].severity.value, "Informational")
+
+    def test_does_not_flag_route_with_dependency_or_router_level_dependency(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                'router = APIRouter(dependencies=[Depends(require_school_user)])\n'
+                '@router.get("/schools/{school_id}/students")\n'
+                'async def list_students(school_id: int):\n'
+                '    return []\n'
+                '@app.get("/grades")\n'
+                'async def list_grades(user=Security(require_teacher)):\n'
+                '    return []\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(scan_repository(root), [])
+
     def test_skips_invalid_python_without_crashing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
