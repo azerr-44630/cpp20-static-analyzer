@@ -26,6 +26,12 @@ class ScannerTests(unittest.TestCase):
             (vendor / "bad.py").write_text("requests.get(url, verify=False)", encoding="utf-8")
             self.assertEqual(scan_repository(root), [])
 
+    def test_does_not_apply_python_rules_to_markdown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "notes.md").write_text("requests.get(url, verify=False)\n", encoding="utf-8")
+            self.assertEqual(scan_repository(root), [])
+
     def test_reports_possible_interpolated_sql(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
