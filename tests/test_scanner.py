@@ -364,5 +364,62 @@ class ScannerTests(unittest.TestCase):
             self.assertEqual(scan_repository(root), [])
 
 
+    def test_flags_password_reset_flow_missing_expiry_and_single_use(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                '@router.post("/password-reset/confirm")\\n'
+                'async def confirm_password_reset(token: str):\\n'
+                '    user = find_user_by_reset_token(token)\\n'
+                '    update_password(user)\\n'
+                '    return {"ok": True}\\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual(
+                {finding.id for finding in findings},
+                {"RSE-AUTH-004", "RSE-AUTH-005", "RSE-AUTH-006"},
+            )
+
+    def test_does_not_flag_visible_expiry_single_use_and_rate_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                '@router.post("/password-reset/confirm")\\n'
+                '@limiter.limit("5/minute")\\n'
+                'async def confirm_password_reset(token: str):\\n'
+                '    expires_at = token_record.expires_at\\n'
+                '    if expires_at < utcnow():\\n'
+                '        raise HTTPException(status_code=400)\\n'
+                '    token_record.used_at = utcnow()\\n'
+                '    return {"ok": True}\\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(scan_repository(root), [])
+
+    def test_flags_login_route_without_visible_rate_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                '@router.post("/login")\\n'
+                'async def login(credentials):\\n'
+                '    return authenticate(credentials)\\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual([finding.id for finding in findings], ["RSE-AUTH-006"])
+
+    def test_does_not_flag_unrelated_route_for_missing_rate_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.post("/assignments")\\n'
+                'async def create_assignment(payload):\\n'
+                '    return save(payload)\\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(scan_repository(root), [])
+
+
 if __name__ == "__main__":
     unittest.main()
