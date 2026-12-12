@@ -224,18 +224,17 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                 "Add negative API tests for unauthenticated users and users from other schools.",
             )
 
-    @staticmethod
-    def _has_tenant_scope(node: ast.AST) -> bool:
-        scope_names = {
-            "school_id", "tenant_id", "organization_id", "org_id",
+    @classmethod
+    def _has_tenant_scope(cls, node: ast.AST) -> bool:
+        helper_names = {
             "require_school_scope", "ensure_school_access", "assert_school_access",
             "get_school_scoped", "tenant_scope", "authorize_school",
         }
         for child in ast.walk(node):
-            if isinstance(child, ast.Name) and child.id.lower() in scope_names:
-                return True
-            if isinstance(child, ast.Attribute) and child.attr.lower() in scope_names:
-                return True
+            if isinstance(child, ast.Call):
+                call_name = cls._call_name(child.func).rsplit(".", 1)[-1].lower()
+                if call_name in helper_names:
+                    return True
         return False
 
     @staticmethod
