@@ -279,7 +279,7 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                 continue
             # An ID predicate alone is not tenant authorization. This check is
             # deliberately limited to visible query syntax and known scope helpers.
-            source = ast.get_source_segment("\\n".join(self.lines), child) or ""
+            source = ast.get_source_segment("\n".join(self.lines), child) or ""
             lowered = source.lower()
             has_id_lookup = ".id" in lowered or "id=" in lowered or "id ==" in lowered
             has_scope_predicate = any(
@@ -299,10 +299,12 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         self._check_route_authorization(node)
+        self._check_tenant_lookup(node)
         self.generic_visit(node)
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
         self._check_route_authorization(node)
+        self._check_tenant_lookup(node)
         self.generic_visit(node)
 
     def visit_Assign(self, node: ast.Assign) -> None:
