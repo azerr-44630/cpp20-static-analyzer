@@ -12,6 +12,10 @@ _PLACEHOLDERS = {
     "dummy", "none", "password", "secret", "your_password",
 }
 _SECRET_NAME_PARTS = ("password", "passwd", "secret", "api_key", "apikey", "token")
+_TLS_CLIENT_PREFIXES = ("requests.", "httpx.", "urllib3.")
+_TLS_METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "request"}
+_SUBPROCESS_METHODS = {"run", "call", "Popen", "check_call", "check_output"}
+_SQL_METHODS = {"execute", "executemany", "exec_driver_sql"}
 _SQL_WORDS = ("select", "insert", "update", "delete")
 
 
@@ -38,6 +42,15 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         ))
 
     @staticmethod
+    def _call_name(node: ast.AST) -> str:
+        if isinstance(node, ast.Name):
+            return node.id
+        if isinstance(node, ast.Attribute):
+            prefix = _PythonSecurityVisitor._call_name(node.value)
+            return f"{prefix}.{node.attr}" if prefix else node.attr
+        return ""
+
+    @staticmethod
     def _is_false(node: ast.AST) -> bool:
         return isinstance(node, ast.Constant) and node.value is False
 
@@ -46,8 +59,21 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
 
     def visit_Call(self, node: ast.Call) -> None:
+        call_name = self._call_name(node.func)
+        leaf_name = call_name.rsplit(".", 1)[-1]
+
+        is_tls_client = (
+            call_name.startswith(_TLS_CLIENT_PREFIXES)
+            and leaf_name in _TLS_METHODS
+        )
+        is_subprocess = (
+            call_name.startswith("subprocess.")
+            and leaf_name in _SUBPROCESS_METHODS
+        )
+        is_sql_execution = leaf_name in _SQL_METHODS
+
         for keyword in node.keywords:
-            if keyword.arg == "verify" and self._is_false(keyword.value):
+            if is_tls_client and keyword.arg == "verify" and self._is_false(keyword.value):
                 self._add(
                     "RSE-PY-001", "TLS certificate verification is disabled",
                     Severity.HIGH, 0.94, "configuration", node,
@@ -56,33 +82,36 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                     "Keep certificate verification enabled; configure a trusted CA when needed.",
                     "Add a test asserting certificate verification remains enabled.",
                 )
-            elif keyword.arg == "shell" and self._is_false(keyword.value) is False:
-                if isinstance(keyword.value, ast.Constant) and keyword.value.value is True:
-                    self._add(
-                        "RSE-PY-002", "Subprocess uses a shell", Severity.MEDIUM,
-                        0.88, "command-execution", node,
-                        "Untrusted command arguments may become shell syntax.",
-                        "Attacker-controlled data reaches the subprocess command.",
-                        "Prefer argument arrays with shell=False and validate each argument.",
-                        "Test with metacharacters and verify they remain a single argument.",
-                    )
+            elif (
+                is_subprocess and keyword.arg == "shell"
+                and isinstance(keyword.value, ast.Constant)
+                and keyword.value.value is True
+            ):
+                self._add(
+                    "RSE-PY-002", "Subprocess uses a shell", Severity.MEDIUM,
+                    0.88, "command-execution", node,
+                    "Untrusted command arguments may become shell syntax.",
+                    "Attacker-controlled data reaches the subprocess command.",
+                    "Prefer argument arrays with shell=False and validate each argument.",
+                    "Test with metacharacters and verify they remain a single argument.",
+                )
 
-        # A SQL-looking f-string is a signal, not proof that it reaches a database.
-        if any(isinstance(arg, ast.JoinedStr) and self._looks_like_sql(arg) for arg in node.args):
+        # Only database-like execution calls are reported; assigning a query
+        # string alone is not evidence that it is executed.
+        if is_sql_execution and any(
+            isinstance(arg, ast.JoinedStr) and self._looks_like_sql(arg)
+            for arg in node.args
+        ):
             self._add_sql(node)
         self.generic_visit(node)
 
     def visit_Assign(self, node: ast.Assign) -> None:
         self._check_secret_targets(node.targets, node.value, node)
-        if isinstance(node.value, ast.JoinedStr) and self._looks_like_sql(node.value):
-            self._add_sql(node)
         self.generic_visit(node)
 
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
         if node.value is not None:
             self._check_secret_targets([node.target], node.value, node)
-            if isinstance(node.value, ast.JoinedStr) and self._looks_like_sql(node.value):
-                self._add_sql(node)
         self.generic_visit(node)
 
     def _check_secret_targets(self, targets: list[ast.expr], value: ast.AST, node: ast.AST) -> None:
@@ -136,7 +165,6 @@ def scan_file(scope: ReadOnlyScope, path: Path) -> list[Finding]:
     relative = safe_path.relative_to(scope.root).as_posix()
     visitor = _PythonSecurityVisitor(source, relative)
     visitor.visit(tree)
-    # Identical signals on the same line can arise from nested AST traversal.
     unique = {
         (item.id, item.location, item.evidence): item
         for item in visitor.findings
