@@ -136,6 +136,36 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                 "Add negative tests for unsigned and incorrectly signed tokens.",
             )
 
+        if self._is_jwt_decode(call_name) and any(
+            keyword.arg == "options" and self._contains_false_option(keyword.value, "verify_exp")
+            for keyword in node.keywords
+        ):
+            self._add(
+                "RSE-AUTH-001", "JWT expiration verification is explicitly disabled",
+                Severity.HIGH, 0.95, "authentication", node,
+                "Expired access tokens may remain accepted after their intended lifetime.",
+                "The decoded token is used for authentication or authorization and no separate expiry enforcement compensates for this setting.",
+                "Keep expiration verification enabled and require a short, explicit token lifetime.",
+                "Add tests proving expired tokens are rejected at and after the expiry boundary.",
+            )
+
+        disabled_claims = [
+            option for option in ("verify_aud", "verify_iss")
+            if any(
+                keyword.arg == "options" and self._contains_false_option(keyword.value, option)
+                for keyword in node.keywords
+            )
+        ]
+        if self._is_jwt_decode(call_name) and disabled_claims:
+            self._add(
+                "RSE-AUTH-002", "JWT issuer or audience validation is explicitly disabled",
+                Severity.MEDIUM, 0.88, "authentication", node,
+                "A token issued for another service or trust domain may be accepted if no separate claim validation exists.",
+                "The application relies on issuer or audience claims to distinguish trusted tokens.",
+                "Validate the expected issuer and audience for each token-consuming service.",
+                "Add negative tests for tokens with unexpected issuer and audience claims.",
+            )
+
         is_cors_middleware = (
             leaf_name == "CORSMiddleware"
             or (
