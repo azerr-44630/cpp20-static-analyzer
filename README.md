@@ -54,3 +54,16 @@ python -m unittest discover -s tests -v
 Python checks use the standard-library AST parser; scanned modules are never imported or executed. Multiline calls are analyzed, while comments and ordinary string literals are not treated as executable syntax.
 
 These checks are intentionally conservative and require human validation. The scanner does not execute inspected code.
+
+## React and TypeScript analyzer
+
+The isolated frontend analyzer uses the TypeScript compiler API and never executes inspected source:
+
+```bash
+cd frontend
+npm ci
+npm test
+npm run scan -- /path/to/approved/source
+```
+
+It currently emits low-confidence review signals for dangerous HTML sinks, credential-like browser storage, dynamic code execution, credential-like URL parameters, and sensitive console logging. See `docs/FRONTEND_ANALYSIS_DESIGN.md` for scope and limitations.
