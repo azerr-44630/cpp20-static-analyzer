@@ -10,7 +10,7 @@ This document is a design contract only. The current analyzer is a local CLI. No
 
 - The service analyzes only an explicitly supplied source snapshot. It never clones arbitrary URLs, fetches remote repositories, scans networks, or executes repository code.
 - The backend must obtain the snapshot from an approved repository integration. A user-supplied URL is not an acceptable source of authority.
-- Only allowlisted text/source files are accepted. Reject symlinks at snapshot collection time, path traversal, absolute paths, duplicate normalized paths, secret files, and files outside the allowlist.
+- V1 accepts only Python `.py` and `.pyi` source files. Reject symlinks at snapshot collection time, path traversal, absolute paths, duplicate normalized paths, secret files, and files outside the allowlist. Frontend TypeScript analysis remains a separate future integration step.
 - No student profiles, learning memory, assignments, submissions, grades, production database records, or user uploads are permitted.
 - No write-back, patch generation, auto-fix, deployment, or production access.
 - The service runs in an isolated worker with no outbound network access and resource limits. It must not execute scanned code.
@@ -45,7 +45,7 @@ Limits:
 - Maximum 500 files.
 - Maximum 1 MiB per file.
 - Maximum 5 MiB aggregate UTF-8 content.
-- Only UTF-8 text; reject NUL bytes and invalid UTF-8.
+- Only UTF-8 Python source text; reject NUL bytes and invalid UTF-8.
 - Each path must be repository-relative and normalized using POSIX separators.
 - Reject empty snapshots.
 
@@ -89,7 +89,7 @@ A heuristic result must never be labeled a confirmed vulnerability by default. A
 
 ## 5.1 Mapping from the current analyzer model
 
-The current `Finding` model is not identical to the wire schema. The service adapter must normalize it explicitly; it must not silently serialize internal dataclasses as the public API:
+V1 analysis is Python-only; the existing TypeScript analyzer is not invoked by this service contract. Frontend analysis requires a separately reviewed service-worker integration.\n\nThe current `Finding` model is not identical to the wire schema. The service adapter must normalize it explicitly; it must not silently serialize internal dataclasses as the public API:
 
 - Map internal severity values `Critical`, `High`, `Medium`, `Low`, and `Informational` to wire values `critical`, `high`, `medium`, `low`, and `informational`.
 - Preserve the numeric confidence score in the inclusive range `0.0–1.0`; do not convert it to an invented confidence band.
