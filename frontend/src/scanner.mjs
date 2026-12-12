@@ -129,6 +129,9 @@ function sanitizedHtmlNames(nodes) {
 function isSanitizedHtmlValue(node, safeNames) {
   const expression = unwrapExpression(node);
   if (!expression) return false;
+  if (ts.isJsxExpression(expression) && expression.expression) {
+    return isSanitizedHtmlValue(expression.expression, safeNames);
+  }
   if (isRecognizedHtmlSanitizer(expression)) return true;
   if (ts.isIdentifier(expression) && safeNames.has(expression.text)) return true;
   if (ts.isObjectLiteralExpression(expression)) {
