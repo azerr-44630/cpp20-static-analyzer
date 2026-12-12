@@ -179,3 +179,57 @@ test("HTML sanitizer recognition does not suppress taint at dynamic-code sinks",
   const result = analyzeSource(source, "wrong-context.ts");
   assert.deepEqual(result.findings.map(x => x.rule_id).sort(), ["RSE-FE-003", "RSE-FE-006"]);
 });
+
+
+test("tracks tainted arguments into a local function HTML sink", () => {
+  const source = [
+    "function render(value) { element.innerHTML = value; }",
+    "function handle() { const raw = location.search; render(raw); }"
+  ].join("\n");
+  const result = analyzeSource(source, "calls.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id).sort(), ["RSE-FE-001", "RSE-FE-006"]);
+});
+
+test("tracks tainted values returned from a local function into eval", () => {
+  const source = [
+    "function identity(value) { return value; }",
+    "function run() { const raw = location.search; const next = identity(raw); eval(next); }"
+  ].join("\n");
+  const result = analyzeSource(source, "returns.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id).sort(), ["RSE-FE-003", "RSE-FE-006"]);
+});
+
+test("tracks taint through a two-function call chain", () => {
+  const source = [
+    "function identity(value) { return value; }",
+    "function forward(input) { const next = identity(input); return next; }",
+    "function run() { const raw = location.search; const result = forward(raw); element.innerHTML = result; }"
+  ].join("\n");
+  const result = analyzeSource(source, "chain.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id).sort(), ["RSE-FE-001", "RSE-FE-006"]);
+});
+
+test("does not report an uncalled function parameter as tainted", () => {
+  const source = "function render(value) { element.innerHTML = value; }";
+  const result = analyzeSource(source, "unreached.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id), ["RSE-FE-001"]);
+});
+
+test("does not infer flows through unrelated functions", () => {
+  const source = [
+    "function clean(value) { return 'fixed'; }",
+    "function run() { const raw = location.search; const result = clean(raw); eval(result); }"
+  ].join("\n");
+  const result = analyzeSource(source, "negative.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id), ["RSE-FE-003"]);
+});
+
+test("does not merge ambiguous duplicate function names into a summary", () => {
+  const source = [
+    "function forward(value) { return value; }",
+    "function forward(value) { return 'safe'; }",
+    "function run() { const raw = location.search; eval(forward(raw)); }"
+  ].join("\n");
+  const result = analyzeSource(source, "ambiguous.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id), ["RSE-FE-003"]);
+});

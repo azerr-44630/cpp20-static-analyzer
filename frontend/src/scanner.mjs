@@ -144,18 +144,21 @@ function isSanitizedHtmlValue(node, safeNames) {
   return false;
 }
 
-function isTaintedExpression(node, taintedNames) {
+function isTaintedExpression(node, taintedNames, summaries = new Map()) {
+  if (!node) return false;
   if (ts.isIdentifier(node) && taintedNames.has(node.text)) return true;
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+    const summary = summaries.get(node.expression.text);
+    if (summary && node.arguments.some((argument, index) =>
+      summary.returnParameters.has(index) && isTaintedExpression(argument, taintedNames, summaries))) return true;
+  }
   const pathValue = propertyPath(node);
-  if (new Set([
-    "location.search", "location.href", "window.location.search",
-    "window.location.href", "request.url", "request.query",
-    "req.url", "req.query"
-  ]).has(pathValue)) return true;
+  if (new Set(["location.search", "location.href", "window.location.search", "window.location.href",
+    "request.url", "request.query", "req.url", "req.query"]).has(pathValue)) return true;
   if (pathValue.endsWith(".target.value")) return true;
   let tainted = false;
   ts.forEachChild(node, child => {
-    if (!tainted && isTaintedExpression(child, taintedNames)) tainted = true;
+    if (!tainted && isTaintedExpression(child, taintedNames, summaries)) tainted = true;
   });
   return tainted;
 }
@@ -175,87 +178,138 @@ function collectFunctionScopes(node, scopes) {
   });
 }
 
-function analyzeTaintedFlows(sourceFile, add) {
-  const scopes = [sourceFile];
-  collectFunctionScopes(sourceFile, scopes);
-  for (const scope of scopes) {
-    const nodes = [];
-    walkScope(scope, scope, node => nodes.push(node));
-    const taintedNames = new Set();
-    const safeHtmlNames = sanitizedHtmlNames(nodes);
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const node of nodes) {
-        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
-            node.initializer && isTaintedExpression(node.initializer, taintedNames) &&
-            !taintedNames.has(node.name.text)) {
-          taintedNames.add(node.name.text);
-          changed = true;
-        }
-        if (ts.isBinaryExpression(node) &&
-            node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-            ts.isIdentifier(node.left) &&
-            isTaintedExpression(node.right, taintedNames) &&
-            !taintedNames.has(node.left.text)) {
-          taintedNames.add(node.left.text);
-          changed = true;
+function collectScopeTaint(nodes, initialNames, summaries) {
+  const taintedNames = new Set(initialNames);
+  let changed = true;
+  let rounds = 0;
+  while (changed && rounds < 64) {
+    changed = false;
+    rounds += 1;
+    for (const node of nodes) {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer &&
+          isTaintedExpression(node.initializer, taintedNames, summaries) && !taintedNames.has(node.name.text)) {
+        taintedNames.add(node.name.text); changed = true;
+      }
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+          ts.isIdentifier(node.left) && isTaintedExpression(node.right, taintedNames, summaries) &&
+          !taintedNames.has(node.left.text)) {
+        taintedNames.add(node.left.text); changed = true;
+      }
+    }
+  }
+  return taintedNames;
+}
+
+function buildFunctionSummaries(sourceFile) {
+  const declarations = [];
+  const nameCounts = new Map();
+  const collect = node => {
+    if (ts.isFunctionDeclaration(node) && node.name) {
+      declarations.push(node);
+      nameCounts.set(node.name.text, (nameCounts.get(node.name.text) ?? 0) + 1);
+    }
+    ts.forEachChild(node, collect);
+  };
+  collect(sourceFile);
+  const unique = declarations.filter(node => nameCounts.get(node.name.text) === 1 && node.parameters.length <= 8);
+  const summaries = new Map();
+  for (const declaration of unique) summaries.set(declaration.name.text, { declaration, returnParameters: new Set() });
+
+  let changed = true, rounds = 0;
+  while (changed && rounds < 8) {
+    changed = false; rounds += 1;
+    for (const declaration of unique) {
+      const summary = summaries.get(declaration.name.text);
+      const nodes = [];
+      walkScope(declaration, declaration, node => nodes.push(node));
+      for (let index = 0; index < declaration.parameters.length; index += 1) {
+        const parameter = declaration.parameters[index];
+        if (!ts.isIdentifier(parameter.name) || summary.returnParameters.has(index)) continue;
+        const names = collectScopeTaint(nodes, [parameter.name.text], summaries);
+        if (nodes.some(node => ts.isReturnStatement(node) && node.expression &&
+            isTaintedExpression(node.expression, names, summaries))) {
+          summary.returnParameters.add(index); changed = true;
         }
       }
     }
+  }
+  return summaries;
+}
+
+function analyzeTaintedFlows(sourceFile, add) {
+  const scopes = [sourceFile];
+  collectFunctionScopes(sourceFile, scopes);
+  const summaries = buildFunctionSummaries(sourceFile);
+  const parameterSeeds = new Map();
+  for (const summary of summaries.values()) parameterSeeds.set(summary.declaration, new Set());
+
+  let changed = true, rounds = 0;
+  while (changed && rounds < 8) {
+    changed = false; rounds += 1;
+    for (const scope of scopes) {
+      const nodes = [];
+      walkScope(scope, scope, node => nodes.push(node));
+      const seed = scope !== sourceFile && parameterSeeds.has(scope)
+        ? [...parameterSeeds.get(scope)].map(index => {
+            const p = scope.parameters[index]; return p && ts.isIdentifier(p.name) ? p.name.text : null;
+          }).filter(Boolean) : [];
+      const names = collectScopeTaint(nodes, seed, summaries);
+      for (const node of nodes) {
+        if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) continue;
+        const target = summaries.get(node.expression.text);
+        if (!target) continue;
+        const targetSeeds = parameterSeeds.get(target.declaration);
+        for (let index = 0; index < Math.min(node.arguments.length, target.declaration.parameters.length); index += 1) {
+          const p = target.declaration.parameters[index];
+          if (!ts.isIdentifier(p.name) || !isTaintedExpression(node.arguments[index], names, summaries) ||
+              targetSeeds.has(index)) continue;
+          targetSeeds.add(index); changed = true;
+        }
+      }
+    }
+  }
+
+  for (const scope of scopes) {
+    const nodes = [];
+    walkScope(scope, scope, node => nodes.push(node));
+    const initialNames = scope !== sourceFile && parameterSeeds.has(scope)
+      ? [...parameterSeeds.get(scope)].map(index => {
+          const p = scope.parameters[index]; return p && ts.isIdentifier(p.name) ? p.name.text : null;
+        }).filter(Boolean) : [];
+    const taintedNames = collectScopeTaint(nodes, initialNames, summaries);
+    const safeHtmlNames = sanitizedHtmlNames(nodes);
 
     for (const node of nodes) {
-      let sinkExpression = null;
-      let sinkTitle = "";
-      if (ts.isBinaryExpression(node) &&
-          node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-          ts.isPropertyAccessExpression(node.left) &&
-          node.left.name.text === "innerHTML") {
-        sinkExpression = node.right;
-        sinkTitle = "User-controlled data may reach innerHTML";
-      } else if (ts.isJsxAttribute(node) &&
-          node.name.getText(sourceFile) === "dangerouslySetInnerHTML") {
-        sinkExpression = node.initializer;
-        sinkTitle = "User-controlled data may reach dangerouslySetInnerHTML";
+      let sinkExpression = null, sinkTitle = "";
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+          ts.isPropertyAccessExpression(node.left) && node.left.name.text === "innerHTML") {
+        sinkExpression = node.right; sinkTitle = "User-controlled data may reach innerHTML";
+      } else if (ts.isJsxAttribute(node) && node.name.getText(sourceFile) === "dangerouslySetInnerHTML") {
+        sinkExpression = node.initializer; sinkTitle = "User-controlled data may reach dangerouslySetInnerHTML";
       } else if (ts.isCallExpression(node)) {
         const callee = node.expression;
         if ((ts.isIdentifier(callee) && callee.text === "eval") ||
             (ts.isPropertyAccessExpression(callee) && callee.name.text === "eval")) {
-          sinkExpression = node.arguments[0] ?? null;
-          sinkTitle = "User-controlled data may reach eval";
-        } else if (ts.isPropertyAccessExpression(callee) &&
-            callee.name.text === "setItem" &&
-            ts.isIdentifier(callee.expression) &&
-            ["localStorage", "sessionStorage"].includes(callee.expression.text) &&
-            node.arguments.length >= 2 &&
-            ts.isStringLiteralLike(node.arguments[0]) &&
-            sensitiveName.test(node.arguments[0].text)) {
-          sinkExpression = node.arguments[1];
-          sinkTitle = "User-controlled data may reach credential-like browser storage";
-        } else if (ts.isPropertyAccessExpression(callee) &&
-            callee.name.text === "set" &&
-            ts.isIdentifier(callee.expression) &&
-            callee.expression.text === "params" &&
-            node.arguments.length >= 2 &&
-            ts.isStringLiteralLike(node.arguments[0]) &&
-            sensitiveName.test(node.arguments[0].text)) {
-          sinkExpression = node.arguments[1];
-          sinkTitle = "User-controlled data may reach a sensitive URL parameter";
+          sinkExpression = node.arguments[0] ?? null; sinkTitle = "User-controlled data may reach eval";
+        } else if (ts.isPropertyAccessExpression(callee) && callee.name.text === "setItem" &&
+            ts.isIdentifier(callee.expression) && ["localStorage", "sessionStorage"].includes(callee.expression.text) &&
+            node.arguments.length >= 2 && ts.isStringLiteralLike(node.arguments[0]) && sensitiveName.test(node.arguments[0].text)) {
+          sinkExpression = node.arguments[1]; sinkTitle = "User-controlled data may reach credential-like browser storage";
+        } else if (ts.isPropertyAccessExpression(callee) && callee.name.text === "set" &&
+            ts.isIdentifier(callee.expression) && callee.expression.text === "params" &&
+            node.arguments.length >= 2 && ts.isStringLiteralLike(node.arguments[0]) && sensitiveName.test(node.arguments[0].text)) {
+          sinkExpression = node.arguments[1]; sinkTitle = "User-controlled data may reach a sensitive URL parameter";
         }
-      } else if (ts.isNewExpression(node) &&
-          ts.isIdentifier(node.expression) &&
-          node.expression.text === "Function") {
+      } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "Function") {
         sinkExpression = node.arguments?.[node.arguments.length - 1] ?? null;
         sinkTitle = "User-controlled data may reach the Function constructor";
       }
       const htmlSink = sinkTitle.includes("innerHTML") || sinkTitle.includes("dangerouslySetInnerHTML");
       if (sinkExpression && !(htmlSink && isSanitizedHtmlValue(sinkExpression, safeHtmlNames)) &&
-          isTaintedExpression(sinkExpression, taintedNames)) {
-        add(
-          "RSE-FE-006", sinkExpression, sinkTitle,
-          "A source-like browser/request value reaches a security-sensitive sink through local variable assignments.",
-          "Trace the full data path and validate or contextually encode the value before the sink. Sanitizer behavior is not inferred by this prototype."
-        );
+          isTaintedExpression(sinkExpression, taintedNames, summaries)) {
+        add("RSE-FE-006", sinkExpression, sinkTitle,
+          "A source-like browser/request value reaches a security-sensitive sink through local assignments or a bounded local function call.",
+          "Trace the full data path and validate or contextually encode the value before the sink. Function summaries cover only uniquely named local declarations and simple parameter/return flows.");
       }
     }
   }

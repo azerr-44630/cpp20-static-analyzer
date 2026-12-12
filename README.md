@@ -66,4 +66,4 @@ npm test
 npm run scan -- /path/to/approved/source
 ```
 
-It currently emits low-confidence review signals for dangerous HTML sinks, credential-like browser storage, dynamic code execution, credential-like URL parameters, sensitive console logging, and selected local source-to-sink flows (`RSE-FE-006`). The taint prototype narrowly recognizes explicit `DOMPurify.sanitize()` calls for HTML sinks only; it does not treat arbitrary sanitizer-named functions as safe. See `docs/FRONTEND_ANALYSIS_DESIGN.md` for scope and limitations.
+It currently emits low-confidence review signals for dangerous HTML sinks, credential-like browser storage, dynamic code execution, credential-like URL parameters, sensitive console logging, and selected local source-to-sink flows (`RSE-FE-006`), including bounded same-file function parameter and return summaries. The taint prototype narrowly recognizes explicit `DOMPurify.sanitize()` calls for HTML sinks only; it does not treat arbitrary sanitizer-named functions as safe. See `docs/FRONTEND_ANALYSIS_DESIGN.md` for scope and limitations.

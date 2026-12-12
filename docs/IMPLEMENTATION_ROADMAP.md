@@ -18,7 +18,7 @@ Build a defensive analyzer tailored to Rahat Öyrən's security model. RSE must 
 | G2 — API authorization review | Identify sensitive FastAPI-style routes without visible local/router-level dependencies | Initial | Informational-only rule; global middleware and external policy are not inferred |
 | G3 — Tenant/RBAC review | Build conservative checks and synthetic examples for school scope, ownership, role assignment, and object-level authorization | Initial | `RSE-API-002` reviews ID-only sensitive-record lookups; `RSE-API-003` reviews sensitive writes without visible role/permission guards; synthetic positive/negative tests added |
 | G4 — Authentication lifecycle review | Password reset, email verification, JWT expiry/issuer/audience, token invalidation, rate-limit review signals | Initial | `RSE-AUTH-001`/`002` review disabled JWT claims; `003` reviews weak randomness; `004`/`005` review visible expiry and single-use invalidation; `006` reviews visible rate-limit controls; synthetic positive/negative tests added |
-| G5 — Frontend review | React/TypeScript AST checks for unsafe HTML rendering, browser credential storage, dynamic code execution, URL credential exposure, console leakage, and initial local taint flows | Initial | Isolated TypeScript compiler API scanner added under `frontend/`; Node 24, TypeScript 5.9.3, lockfile, CLI, and synthetic positive/negative tests added; intra-procedural `RSE-FE-006` source-to-sink tracking is initial; interprocedural modeling remains out of scope; narrowly recognizes explicit DOMPurify.sanitize calls and const aliases for HTML sinks only |
+| G5 — Frontend review | React/TypeScript AST checks for unsafe HTML rendering, browser credential storage, dynamic code execution, URL credential exposure, console leakage, and initial local taint flows | Initial | Isolated TypeScript compiler API scanner added under `frontend/`; Node 24, TypeScript 5.9.3, lockfile, CLI, and synthetic positive/negative tests added; intra-procedural `RSE-FE-006` source-to-sink tracking is initial; bounded same-file summaries cover uniquely named function declarations with simple parameter-to-return and call-argument-to-parameter flows; cross-file, alias, method, callback, and object-field flows remain out of scope; narrowly recognizes explicit DOMPurify.sanitize calls and const aliases for HTML sinks only |
 | G6 — Reporting and regression | Stable JSON report, severity/confidence summaries, baseline comparison, reproducible rule metadata | Planned | Snapshot tests and documented report schema |
 | G7 — Controlled integration proposal | Read-only integration design with explicit input scope and no target writes | Blocked by scope gate | Separate written approval before any target-repository access |
 
@@ -51,9 +51,9 @@ Completed in the current frontend pass:
 - Added Node test execution to CI alongside the Python suite.
 
 Next:
-1. Validate the new Node CI job and adjust the lockfile if npm reports reproducibility issues.
-2. Add focused tests for symlink rejection, oversized files, and the CLI's explicit-root behavior.
-3. Expand report metadata and regression baselines only after the rule set is stable.
+1. Validate bounded same-file function summaries against additional negative fixtures and recursion/ambiguity limits.
+2. Add focused tests for CLI explicit-root behavior and report schema stability.
+3. Expand report metadata and regression baselines only after taint precision is stable.
 
 ## Non-negotiable boundaries
 
