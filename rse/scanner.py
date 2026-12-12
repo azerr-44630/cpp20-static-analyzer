@@ -224,6 +224,79 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                 "Add negative API tests for unauthenticated users and users from other schools.",
             )
 
+    @staticmethod
+    def _has_tenant_scope(node: ast.AST) -> bool:
+        scope_names = {
+            "school_id", "tenant_id", "organization_id", "org_id",
+            "require_school_scope", "ensure_school_access", "assert_school_access",
+            "get_school_scoped", "tenant_scope", "authorize_school",
+        }
+        for child in ast.walk(node):
+            if isinstance(child, ast.Name) and child.id.lower() in scope_names:
+                return True
+            if isinstance(child, ast.Attribute) and child.attr.lower() in scope_names:
+                return True
+        return False
+
+    @staticmethod
+    def _is_sensitive_model_lookup(node: ast.Call) -> bool:
+        sensitive_models = {"student", "submission", "grade", "assignment"}
+        for child in ast.walk(node):
+            if isinstance(child, ast.Name) and child.id.lower() in sensitive_models:
+                return True
+            if isinstance(child, ast.Attribute) and child.attr.lower() in sensitive_models:
+                return True
+        return False
+
+    def _check_tenant_lookup(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        route_is_sensitive = False
+        for decorator in node.decorator_list:
+            if not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute):
+                continue
+            if decorator.func.attr.lower() not in {"get", "post", "put", "patch", "delete"}:
+                continue
+            path = next(
+                (arg.value for arg in decorator.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)),
+                "",
+            )
+            segments = {part.strip("{}").lower() for part in path.strip("/").split("/") if part}
+            if segments.intersection({
+                "school", "schools", "student", "students", "class", "classes",
+                "assignment", "assignments", "submission", "submissions", "grade", "grades",
+            }):
+                route_is_sensitive = True
+                break
+        if not route_is_sensitive or self._has_tenant_scope(node):
+            return
+
+        for child in ast.walk(node):
+            if not isinstance(child, ast.Call):
+                continue
+            call_leaf = self._call_name(child.func).rsplit(".", 1)[-1].lower()
+            if call_leaf not in {"query", "filter", "filter_by", "where", "get", "first", "one", "one_or_none"}:
+                continue
+            if not self._is_sensitive_model_lookup(child):
+                continue
+            # An ID predicate alone is not tenant authorization. This check is
+            # deliberately limited to visible query syntax and known scope helpers.
+            source = ast.get_source_segment("\\n".join(self.lines), child) or ""
+            lowered = source.lower()
+            has_id_lookup = ".id" in lowered or "id=" in lowered or "id ==" in lowered
+            has_scope_predicate = any(
+                marker in lowered
+                for marker in ("school_id", "tenant_id", "organization_id", "org_id")
+            )
+            if not has_id_lookup or has_scope_predicate:
+                continue
+            self._add(
+                "RSE-API-002", "Sensitive record lookup has no visible tenant scope",
+                Severity.LOW, 0.62, "tenant-isolation", child,
+                "If the lookup is reachable without a separate ownership check, a user may access another school's record.",
+                "The route uses an ID-oriented lookup for a student, submission, grade, or assignment and no recognized tenant-scope predicate/helper is visible in this function.",
+                "Scope the database lookup to the authenticated user's school and verify object-level role/ownership before returning or changing the record.",
+                "Add negative tests proving a user from school A cannot read or modify school B records; confirm any external policy helper manually.",
+            )
+
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         self._check_route_authorization(node)
         self.generic_visit(node)
