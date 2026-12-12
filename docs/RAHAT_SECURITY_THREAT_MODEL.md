@@ -178,6 +178,16 @@ RSE should progress through these gates:
 
 No gate is complete solely because files or rules have been created. Completion requires tests and observable evidence.
 
+## 14. Implemented Python API checks
+
+The current AST analyzer includes the following conservative signals:
+
+- `RSE-PY-001`–`RSE-PY-004`: TLS verification, subprocess shell usage, likely hard-coded credentials, and interpolated SQL at recognized database execution calls.
+- `RSE-PY-005`: explicit `verify_signature=False` inside recognized JWT decode options.
+- `RSE-PY-006`: `CORSMiddleware` configured with a literal wildcard origin and `allow_credentials=True`.
+
+These checks are syntax-based signals, not complete semantic analysis. They may miss aliases, dynamically assembled configuration, wrapper functions, and framework-specific abstractions. They do not establish whether a route is reachable or whether a decoded token is trusted. Every result requires contextual review.
+
 ## 14. Assumptions and open questions
 
 - The architecture and policy context above are planning inputs and must be revalidated against the current Rahat Öyrən repository.
