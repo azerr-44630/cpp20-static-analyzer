@@ -113,6 +113,7 @@ RSE must follow these constraints:
 
 1. Read-only by default.
 2. Analyze only explicitly configured repository paths and approved source inputs.
+3. Reject symlink traversal and enforce regular-file and size checks at read time; use descriptor-relative no-follow opens where supported.
 3. Do not scan public or private networks, enumerate hosts, or probe production services.
 4. Do not perform OSINT, credential discovery, exploitation, or arbitrary web fetching as part of the core analyzer.
 5. Do not execute untrusted repository scripts, build hooks, or binaries automatically.
