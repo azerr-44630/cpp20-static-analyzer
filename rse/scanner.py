@@ -10,7 +10,6 @@ from .rules.auth import AuthRuleMixin
 from .rules.secrets import SecretRuleMixin
 from .permissions import (
     DEFAULT_EXCLUDED_DIRS,
-    DEFAULT_EXTENSIONS,
     SENSITIVE_NAMES,
     ReadOnlyScope,
 )
