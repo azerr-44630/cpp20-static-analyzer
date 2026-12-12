@@ -149,8 +149,11 @@ function isTaintedExpression(node, taintedNames, summaries = new Map()) {
   if (ts.isIdentifier(node) && taintedNames.has(node.text)) return true;
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
     const summary = summaries.get(node.expression.text);
-    if (summary && node.arguments.some((argument, index) =>
-      summary.returnParameters.has(index) && isTaintedExpression(argument, taintedNames, summaries))) return true;
+    if (summary) {
+      return node.arguments.some((argument, index) =>
+        summary.returnParameters.has(index) && isTaintedExpression(argument, taintedNames, summaries));
+    }
+    if (summaries.ambiguousNames?.has(node.expression.text)) return false;
   }
   const pathValue = propertyPath(node);
   if (new Set(["location.search", "location.href", "window.location.search", "window.location.href",
@@ -233,6 +236,9 @@ function buildFunctionSummaries(sourceFile) {
       }
     }
   }
+  summaries.ambiguousNames = new Set([...nameCounts.entries()]
+    .filter(([, count]) => count > 1)
+    .map(([name]) => name));
   return summaries;
 }
 
