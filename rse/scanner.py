@@ -358,10 +358,15 @@ def scan_source_snapshot(files: Iterable[tuple[str, str]]) -> list[Finding]:
         filename = parts[-1].lower()
         if filename in SENSITIVE_NAMES or (filename.startswith(".env.") and filename != ".env.example"):
             raise ValueError("snapshot contains a sensitive file")
-        if not any(filename.endswith(extension) for extension in DEFAULT_EXTENSIONS):
-            raise ValueError("snapshot contains a disallowed file type")
+        if path.suffix.lower() not in {".py", ".pyi"}:
+            raise ValueError("v1 snapshots accept Python source files only")
 
-        encoded = source.encode("utf-8")
+        if len(source) > max_file_bytes:
+            raise ValueError("snapshot file exceeds the maximum size")
+        try:
+            encoded = source.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ValueError("snapshot content must be valid UTF-8 text") from exc
         if b"\x00" in encoded:
             raise ValueError("snapshot files must not contain NUL bytes")
         if len(encoded) > max_file_bytes:
@@ -370,8 +375,6 @@ def scan_source_snapshot(files: Iterable[tuple[str, str]]) -> list[Finding]:
         if total_bytes > max_total_bytes:
             raise ValueError("snapshot exceeds the maximum aggregate size")
 
-        if path.suffix.lower() not in {".py", ".pyi"}:
-            continue
         try:
             visitor = _PythonSecurityVisitor(source, normalized)
             visitor.visit(ast.parse(source, filename=normalized))
