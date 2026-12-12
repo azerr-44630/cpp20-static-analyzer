@@ -2,6 +2,8 @@
 
 RSE is a read-only, evidence-driven security analysis foundation intended for defensive review of Rahat Öyrən source code.
 
+See [the implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) for delivery gates and the next execution sequence.
+
 ## Safety model
 
 - Explicit local repository root; no implicit target discovery.
