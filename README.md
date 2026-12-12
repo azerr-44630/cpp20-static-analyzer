@@ -44,6 +44,8 @@ python -m unittest discover -s tests -v
 - `RSE-API-001`: informational review signal for sensitive FastAPI routes without a visible local or router-level authorization dependency.
 - `RSE-API-002`: low-confidence review signal for ID-only lookups of sensitive records without a visible school/tenant scope or recognized scope helper.
 - `RSE-API-003`: low-confidence review signal for sensitive write routes without a visible role/permission guard.
+- `RSE-AUTH-001`: JWT decode explicitly disables expiration verification.
+- `RSE-AUTH-002`: JWT decode explicitly disables issuer or audience verification.
 
 Python checks use the standard-library AST parser; scanned modules are never imported or executed. Multiline calls are analyzed, while comments and ordinary string literals are not treated as executable syntax.
 
