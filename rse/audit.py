@@ -19,7 +19,7 @@ def redact(value: Any) -> Any:
         return {
             str(key): (
                 "[REDACTED]"
-                if re.search(r"(?i)(password|secret|token|api[_-]?key|authorization)", str(key))
+                if re.search(r"(?i)(password|passwd|secret|token|api[_-]?key|authorization)", str(key))
                 else redact(item)
             )
             for key, item in value.items()
