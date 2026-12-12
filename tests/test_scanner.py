@@ -26,6 +26,16 @@ class ScannerTests(unittest.TestCase):
             (vendor / "bad.py").write_text("requests.get(url, verify=False)", encoding="utf-8")
             self.assertEqual(scan_repository(root), [])
 
+    def test_detects_possible_hard_coded_credential_but_not_placeholder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "settings.py").write_text(
+                'TOKEN = "sk_live_123456789"\nTEST_TOKEN = "sensitive"\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual([finding.id for finding in findings], ["RSE-PY-003"])
+
     def test_does_not_apply_python_rules_to_markdown(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
