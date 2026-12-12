@@ -461,7 +461,7 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                     ).lower()
                     context += " " + route_path
 
-        is_recovery_flow = any(term in context for term in (
+        is_recovery_flow = bool(route_path) and any(term in route_path for term in (
             "password-reset", "password_reset", "forgot-password", "forgot_password",
             "reset-password", "reset_password", "verify-email", "verify_email",
             "email-verification", "email_verification",
