@@ -186,6 +186,7 @@ The current AST analyzer includes the following conservative signals:
 - `RSE-PY-005`: explicit `verify_signature=False` inside recognized JWT decode options.
 - `RSE-PY-006`: `CORSMiddleware` configured with a literal wildcard origin and `allow_credentials=True`.
 - `RSE-PY-007`: a literal key passed as the key argument to a recognized JWT encode/signing call. Decode-side public keys are not flagged by this rule.
+- `RSE-API-001`: informational review signal for selected sensitive route paths with no visible `Depends`/`Security` declaration or recognized `APIRouter`-level dependency. Global middleware and external authorization layers are not inferred, so this is not a vulnerability confirmation.
 
 These checks are syntax-based signals, not complete semantic analysis. They may miss aliases, dynamically assembled configuration, wrapper functions, and framework-specific abstractions. They do not establish whether a route is reachable or whether a decoded token is trusted. Every result requires contextual review.
 
