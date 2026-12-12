@@ -77,12 +77,12 @@ Each finding must contain:
 - stable `id` and `rule_version`;
 - concise `title`;
 - `severity`: `critical|high|medium|low|informational`;
-- `confidence`: `high|medium|low`;
+- `confidence`: numeric score from `0.0` to `1.0`, preserving the current analyzer model;
 - `category`;
 - repository-relative `location.path` and optional line range;
 - minimal `evidence` excerpt (bounded, no secrets);
 - `impact`, `preconditions`, `recommendation`, and `validation`;
-- `status`: `new|needs_review`.
+- `status`: `new` for findings emitted by the current scanner;
 
 A heuristic result must never be labeled a confirmed vulnerability by default. A missing result means only that no enabled rule emitted a finding; it is not proof that the code is secure.
 
