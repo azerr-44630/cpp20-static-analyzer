@@ -367,6 +367,34 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                 return True
         return False
 
+    def _check_auth_token_randomness(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        context = node.name.lower()
+        for decorator in node.decorator_list:
+            if isinstance(decorator, ast.Call):
+                context += " " + " ".join(
+                    arg.value.lower()
+                    for arg in decorator.args
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+                )
+        if not any(term in context for term in ("reset", "verify", "verification")):
+            return
+        weak_random_calls = {"random", "randint", "randrange", "choice", "choices", "getrandbits"}
+        for child in ast.walk(node):
+            if not isinstance(child, ast.Call):
+                continue
+            call_name = self._call_name(child.func).lower()
+            if call_name.startswith("random.") and call_name.rsplit(".", 1)[-1] in weak_random_calls:
+                self._add(
+                    "RSE-AUTH-003", "Authentication token flow uses a non-cryptographic random generator",
+                    Severity.MEDIUM, 0.84, "authentication",
+                    child,
+                    "Predictable reset or verification tokens may enable account recovery or verification abuse.",
+                    "The generated value is used as a security token and is exposed to or guessable by an attacker.",
+                    "Generate security tokens with Python secrets module and enforce single-use expiry.",
+                    "Add tests for token entropy, unpredictability, expiry, and one-time use; confirm the generated value is the actual token.",
+                )
+                break
+
     def _check_tenant_lookup(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         route_is_sensitive = False
         for decorator in node.decorator_list:
@@ -419,6 +447,7 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         self._check_route_authorization(node)
         self._check_sensitive_write_role(node)
+        self._check_auth_token_randomness(node)
         self._check_tenant_lookup(node)
         self.generic_visit(node)
 
