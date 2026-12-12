@@ -30,6 +30,22 @@ class ReadOnlyScopeTests(unittest.TestCase):
             with self.assertRaises(ScopeViolation):
                 ReadOnlyScope(root).authorize(env)
 
+    def test_rejects_case_insensitive_env_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = root / ".ENV.PRODUCTION"
+            env.write_text("TOKEN=do-not-read", encoding="utf-8")
+            with self.assertRaises(ScopeViolation):
+                ReadOnlyScope(root).authorize(env)
+
+    def test_rejects_oversized_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "large.py"
+            source.write_text("x" * 32, encoding="utf-8")
+            with self.assertRaises(ScopeViolation):
+                ReadOnlyScope(root, max_file_bytes=16).authorize(source)
+
     def test_rejects_symlink(self):
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as other:
             root, outside = Path(tmp), Path(other)
