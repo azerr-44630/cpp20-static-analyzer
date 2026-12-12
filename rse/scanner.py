@@ -108,8 +108,9 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         # Only database-like execution calls are reported; assigning a query
         # string alone is not evidence that it is executed.
         if is_sql_execution and any(
-            isinstance(arg, ast.JoinedStr) and self._looks_like_sql(arg)
+            isinstance(child, ast.JoinedStr) and self._looks_like_sql(child)
             for arg in node.args
+            for child in ast.walk(arg)
         ):
             self._add_sql(node)
 
