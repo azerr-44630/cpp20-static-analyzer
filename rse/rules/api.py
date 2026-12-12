@@ -1,0 +1,238 @@
+from __future__ import annotations
+
+import ast
+
+from ..models import Severity
+
+
+class ApiRuleMixin:
+    @classmethod
+    def _has_dependency(cls, node: ast.AST) -> bool:
+        for child in ast.walk(node):
+            if isinstance(child, ast.Call):
+                name = cls._call_name(child.func)
+                if name.rsplit(".", 1)[-1] in {"Depends", "Security"}:
+                    return True
+        return False
+
+    @classmethod
+    def _find_protected_routers(cls, tree: ast.AST) -> set[str]:
+        protected: set[str] = set()
+        for node in ast.walk(tree):
+            targets: list[ast.expr] = []
+            value: ast.AST | None = None
+            if isinstance(node, ast.Assign):
+                targets, value = node.targets, node.value
+            elif isinstance(node, ast.AnnAssign):
+                targets, value = [node.target], node.value
+            if not isinstance(value, ast.Call):
+                continue
+            if cls._call_name(value.func).rsplit(".", 1)[-1] != "APIRouter":
+                continue
+            if any(
+                keyword.arg == "dependencies" and cls._has_dependency(keyword.value)
+                for keyword in value.keywords
+            ):
+                for target in targets:
+                    if isinstance(target, ast.Name):
+                        protected.add(target.id)
+        return protected
+
+    @classmethod
+    def _has_role_guard(cls, node: ast.AST) -> bool:
+        guard_names = {
+            "require_role", "require_admin", "require_teacher", "require_director",
+            "check_permission", "authorize", "authorize_role", "has_role",
+            "assert_role", "require_permission",
+        }
+        def is_guard_name(name: str) -> bool:
+            lowered = name.lower()
+            return lowered in guard_names or (
+                lowered.startswith("require_")
+                and any(term in lowered for term in ("admin", "teacher", "director", "role", "permission"))
+            )
+
+        for child in ast.walk(node):
+            if isinstance(child, ast.Call):
+                leaf = cls._call_name(child.func).rsplit(".", 1)[-1].lower()
+                if is_guard_name(leaf):
+                    return True
+                if leaf in {"depends", "security"} and any(
+                    isinstance(part, ast.Name) and is_guard_name(part.id)
+                    for part in ast.walk(child)
+                ):
+                    return True
+            if isinstance(child, ast.Compare):
+                compared = [child.left, *child.comparators]
+                if any(
+                    isinstance(part, ast.Attribute)
+                    and part.attr.lower() in {"role", "is_admin", "is_superuser", "permissions"}
+                    for expression in compared
+                    for part in ast.walk(expression)
+                ):
+                    return True
+        return False
+
+    @classmethod
+    def _find_role_protected_routers(cls, tree: ast.AST) -> set[str]:
+        protected: set[str] = set()
+        for node in ast.walk(tree):
+            targets: list[ast.expr] = []
+            value: ast.AST | None = None
+            if isinstance(node, ast.Assign):
+                targets, value = node.targets, node.value
+            elif isinstance(node, ast.AnnAssign):
+                targets, value = [node.target], node.value
+            if not isinstance(value, ast.Call):
+                continue
+            if cls._call_name(value.func).rsplit(".", 1)[-1] != "APIRouter":
+                continue
+            for keyword in value.keywords:
+                if keyword.arg == "dependencies" and cls._has_role_guard(keyword.value):
+                    for target in targets:
+                        if isinstance(target, ast.Name):
+                            protected.add(target.id)
+        return protected
+
+    def _check_sensitive_write_role(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        write_methods = {"post", "put", "patch", "delete"}
+        sensitive_segments = {
+            "admin", "school", "schools", "teacher", "teachers", "student",
+            "students", "class", "classes", "assignment", "assignments",
+            "submission", "submissions", "grade", "grades", "user", "users",
+        }
+        for decorator in node.decorator_list:
+            if not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute):
+                continue
+            if decorator.func.attr.lower() not in write_methods:
+                continue
+            path = next(
+                (arg.value for arg in decorator.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)),
+                "",
+            )
+            segments = {part.strip("{}").lower() for part in path.strip("/").split("/") if part}
+            if not segments.intersection(sensitive_segments):
+                continue
+            router = self._call_name(decorator.func.value).rsplit(".", 1)[-1]
+            if self._has_role_guard(node) or router in self.role_protected_routers:
+                continue
+            self._add(
+                "RSE-API-003", "Sensitive write route has no visible role/permission guard",
+                Severity.LOW, 0.60, "authorization", node,
+                "An authenticated user may perform an operation reserved for a school director, teacher, or administrator.",
+                "The route is reachable and no external role policy, service-layer guard, or router-level role dependency enforces the required permission.",
+                "Apply explicit server-side role and action checks derived from trusted membership; authentication-only dependencies are not sufficient.",
+                "Add deny tests for student-to-teacher, teacher-to-director, and cross-school role boundaries for create/update/delete operations.",
+            )
+            break
+
+    def _check_route_authorization(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        sensitive_segments = {
+            "admin", "school", "schools", "teacher", "teachers", "student",
+            "students", "class", "classes", "assignment", "assignments",
+            "submission", "submissions", "grade", "grades", "user", "users",
+        }
+        methods = {"get", "post", "put", "patch", "delete"}
+        for decorator in node.decorator_list:
+            if not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute):
+                continue
+            method = decorator.func.attr.lower()
+            if method not in methods:
+                continue
+            path = next(
+                (arg.value for arg in decorator.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)),
+                "",
+            )
+            segments = {part.strip("{}").lower() for part in path.strip("/").split("/") if part}
+            if not segments.intersection(sensitive_segments):
+                continue
+            receiver = self._call_name(decorator.func.value).rsplit(".", 1)[-1]
+            locally_protected = (
+                self._has_dependency(node)
+                or self._has_dependency(decorator)
+                or receiver in self.protected_routers
+            )
+            if locally_protected:
+                continue
+            self._add(
+                "RSE-API-001", "Sensitive API route has no visible local authorization dependency",
+                Severity.INFO, 0.58, "authorization", node,
+                "If no router-level or middleware authorization exists, private records may be exposed.",
+                "The route handles private school, user, class, assignment, submission, or grade data and is not protected elsewhere.",
+                "Verify backend authentication, role checks, object ownership, and tenant scope; do not rely on frontend route guards.",
+                "Add negative API tests for unauthenticated users and users from other schools.",
+            )
+
+    @classmethod
+    def _has_tenant_scope(cls, node: ast.AST) -> bool:
+        helper_names = {
+            "require_school_scope", "ensure_school_access", "assert_school_access",
+            "get_school_scoped", "tenant_scope", "authorize_school",
+        }
+        for child in ast.walk(node):
+            if isinstance(child, ast.Call):
+                call_name = cls._call_name(child.func).rsplit(".", 1)[-1].lower()
+                if call_name in helper_names:
+                    return True
+        return False
+
+    @staticmethod
+    def _is_sensitive_model_lookup(node: ast.Call) -> bool:
+        sensitive_models = {"student", "submission", "grade", "assignment"}
+        for child in ast.walk(node):
+            if isinstance(child, ast.Name) and child.id.lower() in sensitive_models:
+                return True
+            if isinstance(child, ast.Attribute) and child.attr.lower() in sensitive_models:
+                return True
+        return False
+
+
+    def _check_tenant_lookup(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        route_is_sensitive = False
+        for decorator in node.decorator_list:
+            if not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute):
+                continue
+            if decorator.func.attr.lower() not in {"get", "post", "put", "patch", "delete"}:
+                continue
+            path = next(
+                (arg.value for arg in decorator.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)),
+                "",
+            )
+            segments = {part.strip("{}").lower() for part in path.strip("/").split("/") if part}
+            if segments.intersection({
+                "school", "schools", "student", "students", "class", "classes",
+                "assignment", "assignments", "submission", "submissions", "grade", "grades",
+            }):
+                route_is_sensitive = True
+                break
+        if not route_is_sensitive or self._has_tenant_scope(node):
+            return
+
+        for child in ast.walk(node):
+            if not isinstance(child, ast.Call):
+                continue
+            call_leaf = self._call_name(child.func).rsplit(".", 1)[-1].lower()
+            if call_leaf not in {"query", "filter", "filter_by", "where", "get", "first", "one", "one_or_none"}:
+                continue
+            if not self._is_sensitive_model_lookup(child):
+                continue
+            # An ID predicate alone is not tenant authorization. This check is
+            # deliberately limited to visible query syntax and known scope helpers.
+            source = ast.get_source_segment("\n".join(self.lines), child) or ""
+            lowered = source.lower()
+            has_id_lookup = ".id" in lowered or "id=" in lowered or "id ==" in lowered
+            has_scope_predicate = any(
+                marker in lowered
+                for marker in ("school_id", "tenant_id", "organization_id", "org_id")
+            )
+            if not has_id_lookup or has_scope_predicate:
+                continue
+            self._add(
+                "RSE-API-002", "Sensitive record lookup has no visible tenant scope",
+                Severity.LOW, 0.62, "tenant-isolation", child,
+                "If the lookup is reachable without a separate ownership check, a user may access another school's record.",
+                "The route uses an ID-oriented lookup for a student, submission, grade, or assignment and no recognized tenant-scope predicate/helper is visible in this function.",
+                "Scope the database lookup to the authenticated user's school and verify object-level role/ownership before returning or changing the record.",
+                "Add negative tests proving a user from school A cannot read or modify school B records; confirm any external policy helper manually.",
+            )
+

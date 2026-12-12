@@ -51,7 +51,7 @@ python -m unittest discover -s tests -v
 - `RSE-AUTH-005`: low-confidence review signal when a password-reset/email-verification handler has no visible single-use invalidation.
 - `RSE-AUTH-006`: informational review signal when a login/reset/verification route has no visible rate-limit control.
 
-Python checks use the standard-library AST parser; scanned modules are never imported or executed. Multiline calls are analyzed, while comments and ordinary string literals are not treated as executable syntax.
+Python checks use the standard-library AST parser; scanned modules are never imported or executed. Rule implementations are separated into `rse/rules/api.py`, `rse/rules/auth.py`, and `rse/rules/secrets.py`, while shared parsing and reporting stay in `rse/scanner.py`. Multiline calls are analyzed, while comments and ordinary string literals are not treated as executable syntax.
 
 These checks are intentionally conservative and require human validation. The scanner does not execute inspected code.
 
