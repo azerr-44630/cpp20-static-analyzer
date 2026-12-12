@@ -482,7 +482,7 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         ).lower()
         lowered_with_decorators = lowered + " " + decorator_source
         if is_recovery_flow:
-                expiry_markers = (
+            expiry_markers = (
                 "expires_at", "expires", "expiry", "expiration", "valid_until",
                 "expires_in", "max_age", "ttl", "verify_exp",
             )
