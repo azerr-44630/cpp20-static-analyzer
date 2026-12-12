@@ -341,8 +341,8 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "auth.py").write_text(
-                'async def create_email_verification_token():\\n'
-                '    return str(random.getrandbits(64))\\n',
+                'async def create_email_verification_token():\n'
+                '    return str(random.getrandbits(64))\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
