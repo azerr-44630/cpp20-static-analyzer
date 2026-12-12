@@ -59,7 +59,7 @@ class ReadOnlyScopeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "app.py"
-            source.write_bytes(b"\xff\xfe")
+            source.write_bytes(bytes([255, 254]))
             with self.assertRaises(ScopeViolation):
                 ReadOnlyScope(root).read_text(source)
 
