@@ -1,1 +1,39 @@
-# cpp20-static-analyzer
+# Rahat Security Engine (RSE)
+
+RSE is a read-only, evidence-driven security analysis foundation intended for defensive review of Rahat Öyrən source code.
+
+## Safety model
+
+- Explicit local repository root; no implicit target discovery.
+- Read-only source inspection only.
+- Path traversal and symlink inputs are rejected.
+- Environment secrets, databases, dependency trees, and build outputs are excluded.
+- No network scanning, exploitation, arbitrary command execution, automatic fixes, or deployment.
+- Findings are heuristic review signals, not proof of exploitability.
+
+## Run
+
+```bash
+python -m rse.cli /path/to/approved/repository --json
+```
+
+Optional audit log:
+
+```bash
+python -m rse.cli /path/to/approved/repository --audit-log ./logs/rse-audit.jsonl
+```
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+## Initial checks
+
+- `RSE-PY-001`: TLS verification disabled (`verify=False`).
+- `RSE-PY-002`: subprocess shell usage (`shell=True`).
+- `RSE-PY-003`: possible hard-coded credential assignment.
+- `RSE-PY-004`: possible SQL built using f-string interpolation.
+
+These checks are intentionally conservative and require human validation. The scanner does not execute inspected code.
