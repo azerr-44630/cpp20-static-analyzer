@@ -42,16 +42,18 @@ class ScannerTests(unittest.TestCase):
             (root / "notes.md").write_text("requests.get(url, verify=False)\n", encoding="utf-8")
             self.assertEqual(scan_repository(root), [])
 
-    def test_reports_possible_interpolated_sql(self):
+    def test_reports_interpolated_sql_only_at_execution_site(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "db.py").write_text(
-                'query = f"SELECT * FROM users WHERE id = {user_id}"\n',
+                'query = f"SELECT * FROM users WHERE id = {user_id}"\n'
+                'cursor.execute(f"SELECT * FROM users WHERE id = {user_id}")\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
             self.assertEqual(len(findings), 1)
             self.assertEqual(findings[0].id, "RSE-PY-004")
+            self.assertEqual(findings[0].location, "db.py:2")
 
     def test_detects_multiline_calls_and_ignores_comments_and_plain_strings(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -71,7 +73,7 @@ class ScannerTests(unittest.TestCase):
             root = Path(tmp)
             (root / "db.py").write_text(
                 "subprocess.run(\n    command,\n    shell=True,\n)\n"
-                "cursor.execute(f\"SELECT * FROM users WHERE id={user_id}\")\n",
+                'cursor.execute(f"SELECT * FROM users WHERE id={user_id}")\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
@@ -79,6 +81,17 @@ class ScannerTests(unittest.TestCase):
                 {finding.id for finding in findings},
                 {"RSE-PY-002", "RSE-PY-004"},
             )
+
+    def test_ignores_unrelated_functions_with_security_named_keywords(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "api.py").write_text(
+                "custom_client.request(url, verify=False)\n"
+                "custom_runner.run(command, shell=True)\n"
+                "logger.execute(f'SELECT {value}')\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(scan_repository(root), [])
 
     def test_skips_invalid_python_without_crashing(self):
         with tempfile.TemporaryDirectory() as tmp:
