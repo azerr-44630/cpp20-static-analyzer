@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,6 +22,26 @@ class AuditTests(unittest.TestCase):
             record = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(record["event"], "scan")
             self.assertEqual(record["details"]["token"], "[REDACTED]")
+
+    @unittest.skipUnless(hasattr(os, "fchmod"), "POSIX file permissions required")
+    def test_restricts_permissions_of_existing_log_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "audit.jsonl"
+            path.write_text("prior\n", encoding="utf-8")
+            path.chmod(0o644)
+            AuditLogger(path).log("scan")
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
+    @unittest.skipUnless(hasattr(os, "symlink"), "symlinks required")
+    def test_refuses_symlink_log_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "target.jsonl"
+            target.write_text("keep\n", encoding="utf-8")
+            link = Path(tmp) / "audit.jsonl"
+            link.symlink_to(target)
+            with self.assertRaises(OSError):
+                AuditLogger(link).log("scan")
+            self.assertEqual(target.read_text(encoding="utf-8"), "keep\n")
 
 
 if __name__ == "__main__":
