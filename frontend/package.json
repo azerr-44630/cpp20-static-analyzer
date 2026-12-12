@@ -1,0 +1,14 @@
+{
+  "name": "rse-frontend-analyzer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24 <25" },
+  "scripts": {
+    "test": "node --test",
+    "scan": "node src/cli.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

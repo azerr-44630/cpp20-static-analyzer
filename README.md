@@ -1,1 +1,69 @@
-# cpp20-static-analyzer
+# Rahat Security Engine (RSE)
+
+RSE is a read-only, evidence-driven security analysis foundation intended for defensive review of Rahat Öyrən source code.
+
+See [the implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) for delivery gates and the next execution sequence. The [frontend analysis design](docs/FRONTEND_ANALYSIS_DESIGN.md) documents the planned React/TypeScript parser and review rules.
+
+## Safety model
+
+- Explicit local repository root; no implicit target discovery.
+- Read-only source inspection only.
+- Path traversal and symlink inputs are rejected.
+- Source reads use no-follow file descriptors and descriptor-relative traversal where the platform supports it; file type and size are rechecked before reading.
+- Environment secrets, databases, dependency trees, and build outputs are excluded.
+- No network scanning, exploitation, arbitrary command execution, automatic fixes, or deployment.
+- Findings are heuristic review signals, not proof of exploitability.
+
+## Run
+
+```bash
+python -m rse.cli /path/to/approved/repository --json
+```
+
+Optional audit log:
+
+```bash
+python -m rse.cli /path/to/approved/repository --audit-log ./logs/rse-audit.jsonl
+```
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+## Initial checks
+
+- `RSE-PY-001`: TLS verification disabled (`verify=False`).
+- `RSE-PY-002`: subprocess shell usage (`shell=True`).
+- `RSE-PY-003`: possible hard-coded credential assignment.
+- `RSE-PY-004`: possible SQL built using f-string interpolation.
+- `RSE-PY-005`: JWT signature verification explicitly disabled in recognized decode calls.
+- `RSE-PY-006`: wildcard CORS origins combined with credentialed requests.
+- `RSE-PY-007`: literal JWT signing key passed directly to a recognized encode call.
+- `RSE-API-001`: informational review signal for sensitive FastAPI routes without a visible local or router-level authorization dependency.
+- `RSE-API-002`: low-confidence review signal for ID-only lookups of sensitive records without a visible school/tenant scope or recognized scope helper.
+- `RSE-API-003`: low-confidence review signal for sensitive write routes without a visible role/permission guard.
+- `RSE-AUTH-001`: JWT decode explicitly disables expiration verification.
+- `RSE-AUTH-002`: JWT decode explicitly disables issuer or audience verification.
+- `RSE-AUTH-003`: reset/verification-token context uses Python's non-cryptographic `random` module.
+- `RSE-AUTH-004`: low-confidence review signal when a password-reset/email-verification handler has no visible expiry check.
+- `RSE-AUTH-005`: low-confidence review signal when a password-reset/email-verification handler has no visible single-use invalidation.
+- `RSE-AUTH-006`: informational review signal when a login/reset/verification route has no visible rate-limit control.
+
+Python checks use the standard-library AST parser; scanned modules are never imported or executed. Multiline calls are analyzed, while comments and ordinary string literals are not treated as executable syntax.
+
+These checks are intentionally conservative and require human validation. The scanner does not execute inspected code.
+
+## React and TypeScript analyzer
+
+The isolated frontend analyzer uses the TypeScript compiler API and never executes inspected source:
+
+```bash
+cd frontend
+npm ci
+npm test
+npm run scan -- /path/to/approved/source
+```
+
+It currently emits low-confidence review signals for dangerous HTML sinks, credential-like browser storage, dynamic code execution, credential-like URL parameters, and sensitive console logging. See `docs/FRONTEND_ANALYSIS_DESIGN.md` for scope and limitations.
