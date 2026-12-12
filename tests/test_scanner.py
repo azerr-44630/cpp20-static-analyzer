@@ -144,7 +144,7 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "auth.py").write_text(
-                'token = jwt.encode(payload, "prod-signing-key-123", algorithm="HS256")\\n',
+                'token = jwt.encode(payload, "prod-signing-key-123", algorithm="HS256")\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
@@ -154,7 +154,7 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "auth.py").write_text(
-                'claims = jwt.decode(token, "public-key-material-123", algorithms=["RS256"])\\n',
+                'claims = jwt.decode(token, "public-key-material-123", algorithms=["RS256"])\n',
                 encoding="utf-8",
             )
             self.assertEqual(scan_repository(root), [])
