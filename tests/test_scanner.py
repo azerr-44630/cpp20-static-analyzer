@@ -53,6 +53,39 @@ class ScannerTests(unittest.TestCase):
             self.assertEqual(len(findings), 1)
             self.assertEqual(findings[0].id, "RSE-PY-004")
 
+    def test_detects_multiline_calls_and_ignores_comments_and_plain_strings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "api.py").write_text(
+                "# requests.get(url, verify=False)\n"
+                "note = 'subprocess.run(cmd, shell=True)'\n"
+                "requests.get(\n    url,\n    verify=False,\n)\n",
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual([finding.id for finding in findings], ["RSE-PY-001"])
+            self.assertEqual(findings[0].location, "api.py:3")
+
+    def test_detects_multiline_subprocess_and_sql_execute(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "db.py").write_text(
+                "subprocess.run(\n    command,\n    shell=True,\n)\n"
+                "cursor.execute(f\"SELECT * FROM users WHERE id={user_id}\")\n",
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual(
+                {finding.id for finding in findings},
+                {"RSE-PY-002", "RSE-PY-004"},
+            )
+
+    def test_skips_invalid_python_without_crashing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "broken.py").write_text("def broken(:\n", encoding="utf-8")
+            self.assertEqual(scan_repository(root), [])
+
 
 if __name__ == "__main__":
     unittest.main()
