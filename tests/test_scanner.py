@@ -413,7 +413,7 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "routes.py").write_text(
-                '@router.post("/assignments")\n'
+                '@router.post("/health-check")\n'
                 'async def create_assignment(payload):\n'
                 '    return save(payload)\n',
                 encoding="utf-8",
