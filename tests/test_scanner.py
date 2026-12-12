@@ -203,9 +203,9 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "routes.py").write_text(
-                '@router.get("/schools/{school_id}/students/{student_id}")\\n'
-                'async def get_student(student_id: int, session=Depends(get_session)):\\n'
-                '    return session.query(Student).filter(Student.id == student_id).first()\\n',
+                '@router.get("/schools/{school_id}/students/{student_id}")\n'
+                'async def get_student(student_id: int, session=Depends(get_session)):\n'
+                '    return session.query(Student).filter(Student.id == student_id).first()\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
@@ -218,9 +218,9 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "routes.py").write_text(
-                '@router.get("/students/{student_id}")\\n'
-                'async def get_student(student_id: int, current_user=Depends(get_user), session=Depends(get_session)):\\n'
-                '    return session.query(Student).filter(Student.id == student_id, Student.school_id == current_user.school_id).first()\\n',
+                '@router.get("/students/{student_id}")\n'
+                'async def get_student(student_id: int, current_user=Depends(get_user), session=Depends(get_session)):\n'
+                '    return session.query(Student).filter(Student.id == student_id, Student.school_id == current_user.school_id).first()\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
@@ -230,10 +230,10 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "routes.py").write_text(
-                '@router.get("/students/{student_id}")\\n'
-                'async def get_student(student_id: int, session=Depends(get_session)):\\n'
-                '    assert_school_access(current_user)\\n'
-                '    return session.query(Student).filter(Student.id == student_id).first()\\n',
+                '@router.get("/students/{student_id}")\n'
+                'async def get_student(student_id: int, session=Depends(get_session)):\n'
+                '    assert_school_access(current_user)\n'
+                '    return session.query(Student).filter(Student.id == student_id).first()\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
