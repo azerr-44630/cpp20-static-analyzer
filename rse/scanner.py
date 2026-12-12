@@ -70,7 +70,15 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
             call_name.startswith("subprocess.")
             and leaf_name in _SUBPROCESS_METHODS
         )
-        is_sql_execution = leaf_name in _SQL_METHODS
+        receiver_name = self._call_name(node.func.value) if isinstance(node.func, ast.Attribute) else ""
+        receiver_leaf = receiver_name.rsplit(".", 1)[-1]
+        is_sql_execution = (
+            leaf_name in _SQL_METHODS
+            and (
+                leaf_name == "exec_driver_sql"
+                or receiver_leaf.lower() in {"cursor", "conn", "connection", "db", "session", "engine"}
+            )
+        )
 
         for keyword in node.keywords:
             if is_tls_client and keyword.arg == "verify" and self._is_false(keyword.value):
