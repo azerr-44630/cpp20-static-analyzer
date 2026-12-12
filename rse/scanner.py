@@ -36,6 +36,8 @@ RULES = (
 
 def scan_file(scope: ReadOnlyScope, path: Path) -> list[Finding]:
     safe_path = scope.authorize(path)
+    if safe_path.suffix.lower() not in {".py", ".pyi"}:
+        return []
     try:
         source = safe_path.read_text(encoding="utf-8")
     except (UnicodeDecodeError, OSError):
