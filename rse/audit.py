@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -41,19 +42,33 @@ def redact(value: Any) -> Any:
 
 
 class AuditLogger:
-    """Append-only JSONL event writer with restrictive file permissions."""
+    """Append-only JSONL writer; refuses symlink targets and enforces 0600."""
 
     def __init__(self, path: Path):
-        self.path = path
+        self.path = Path(path)
 
     def log(self, event: str, **details: Any) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.path.is_symlink():
+            raise OSError("audit log target must not be a symlink")
+
         record = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "event": event,
             "details": redact(details),
         }
         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+        flags |= getattr(os, "O_CLOEXEC", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0)
         fd = os.open(self.path, flags, 0o600)
-        with os.fdopen(fd, "a", encoding="utf-8") as stream:
-            stream.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError("audit log target must be a regular file")
+            # Creation mode does not restrict an already-existing file.
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as stream:
+                fd = -1
+                stream.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+        finally:
+            if fd >= 0:
+                os.close(fd)
