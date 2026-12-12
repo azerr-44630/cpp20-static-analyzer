@@ -547,6 +547,7 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
         self._check_route_authorization(node)
         self._check_sensitive_write_role(node)
+        self._check_auth_token_randomness(node)
         self._check_auth_lifecycle_and_rate_limit(node)
         self._check_tenant_lookup(node)
         self.generic_visit(node)
