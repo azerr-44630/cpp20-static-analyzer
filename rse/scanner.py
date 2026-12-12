@@ -374,11 +374,13 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         self._check_route_authorization(node)
+        self._check_sensitive_write_role(node)
         self._check_tenant_lookup(node)
         self.generic_visit(node)
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
         self._check_route_authorization(node)
+        self._check_sensitive_write_role(node)
         self._check_tenant_lookup(node)
         self.generic_visit(node)
 
