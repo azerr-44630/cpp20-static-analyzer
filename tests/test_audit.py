@@ -10,8 +10,9 @@ from rse.audit import AuditLogger, redact
 
 class AuditTests(unittest.TestCase):
     def test_redacts_sensitive_fields_and_inline_tokens(self):
-        value = redact({"password": "abc", "message": "token=supersecret"})
+        value = redact({"password": "abc", "passwd": "also-secret", "message": "token=supersecret"})
         self.assertEqual(value["password"], "[REDACTED]")
+        self.assertEqual(value["passwd"], "[REDACTED]")
         self.assertIn("[REDACTED]", value["message"])
         self.assertNotIn("supersecret", value["message"])
 
