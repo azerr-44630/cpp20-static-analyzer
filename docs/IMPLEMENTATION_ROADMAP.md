@@ -57,5 +57,5 @@ Next:
 - Never modify `azerr-44630/rahat-oyren` from this workflow.
 - No production systems, production credentials, real student records, network scans, exploitation, or arbitrary command execution.
 - No automatic remediation or deployment.
-- Keep PR #1 open as Draft; do not merge to `main` autonomously.
+- Merge PRs into `main` only after explicit project-owner approval and successful validation.
 - A finding is a review signal unless its evidence and validation establish otherwise.
