@@ -111,6 +111,26 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
             for arg in node.args
         ):
             self._add_sql(node)
+
+        if self._is_jwt_decode(call_name) and self._jwt_signature_disabled(node):
+            self._add(
+                "RSE-PY-005", "JWT signature verification is explicitly disabled",
+                Severity.CRITICAL, 0.98, "authentication", node,
+                "Tokens may be accepted without verifying their cryptographic signature.",
+                "The decode result is trusted for authentication or authorization decisions.",
+                "Require signature verification and validate issuer, audience, expiry, and allowed algorithms.",
+                "Add negative tests for unsigned and incorrectly signed tokens.",
+            )
+
+        if leaf_name == "CORSMiddleware" and self._has_cors_wildcard_credentials(node):
+            self._add(
+                "RSE-PY-006", "CORS allows wildcard origins with credentials",
+                Severity.HIGH, 0.96, "configuration", node,
+                "Credentialed cross-origin requests may be exposed to unintended origins.",
+                "The middleware configuration is active and browser credentials are included.",
+                "Use an explicit trusted-origin allowlist when credentials are enabled.",
+                "Test preflight and credentialed requests from both allowed and untrusted origins.",
+            )
         self.generic_visit(node)
 
     def visit_Assign(self, node: ast.Assign) -> None:
@@ -141,6 +161,47 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                     "Verify the value is not a placeholder and check repository history safely.",
                 )
                 return
+
+    @staticmethod
+    def _is_jwt_decode(call_name: str) -> bool:
+        return call_name in {"jwt.decode", "jose.jwt.decode"} or call_name.endswith(".jwt.decode")
+
+    @classmethod
+    def _contains_false_option(cls, node: ast.AST, option: str) -> bool:
+        for child in ast.walk(node):
+            if isinstance(child, ast.Dict):
+                for key, value in zip(child.keys, child.values):
+                    if (
+                        isinstance(key, ast.Constant) and key.value == option
+                        and cls._is_false(value)
+                    ):
+                        return True
+            elif isinstance(child, ast.Call):
+                for keyword in child.keywords:
+                    if keyword.arg == option and cls._is_false(keyword.value):
+                        return True
+        return False
+
+    @classmethod
+    def _jwt_signature_disabled(cls, node: ast.Call) -> bool:
+        return any(
+            keyword.arg == "options" and cls._contains_false_option(keyword.value, "verify_signature")
+            for keyword in node.keywords
+        )
+
+    @classmethod
+    def _has_cors_wildcard_credentials(cls, node: ast.Call) -> bool:
+        wildcard_origins = False
+        credentials = False
+        for keyword in node.keywords:
+            if keyword.arg == "allow_credentials":
+                credentials = isinstance(keyword.value, ast.Constant) and keyword.value.value is True
+            elif keyword.arg == "allow_origins" and isinstance(keyword.value, (ast.List, ast.Tuple, ast.Set)):
+                wildcard_origins = any(
+                    isinstance(item, ast.Constant) and item.value == "*"
+                    for item in keyword.value.elts
+                )
+        return wildcard_origins and credentials
 
     @staticmethod
     def _looks_like_sql(node: ast.JoinedStr) -> bool:
