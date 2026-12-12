@@ -362,7 +362,7 @@ def scan_source_snapshot(files: Iterable[tuple[str, str]]) -> list[Finding]:
             raise ValueError("snapshot contains a disallowed file type")
 
         encoded = source.encode("utf-8")
-        if b"\\x00" in encoded:
+        if b"\x00" in encoded:
             raise ValueError("snapshot files must not contain NUL bytes")
         if len(encoded) > max_file_bytes:
             raise ValueError("snapshot file exceeds the maximum size")
