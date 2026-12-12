@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 import ast
-from pathlib import Path
+from collections.abc import Iterable
+from pathlib import Path, PurePosixPath
 
 from .models import Finding, Severity
 from .rules.api import ApiRuleMixin
 from .rules.auth import AuthRuleMixin
 from .rules.secrets import SecretRuleMixin
-from .permissions import ReadOnlyScope
+from .permissions import (
+    DEFAULT_EXCLUDED_DIRS,
+    DEFAULT_EXTENSIONS,
+    SENSITIVE_NAMES,
+    ReadOnlyScope,
+)
 
 
 _PLACEHOLDERS = {
@@ -306,4 +312,75 @@ def scan_repository(root: Path) -> list[Finding]:
     findings: list[Finding] = []
     for path in scope.iter_files():
         findings.extend(scan_file(scope, path))
+    return sorted(findings, key=lambda finding: (finding.location, finding.id))
+
+
+
+def scan_source_snapshot(files: Iterable[tuple[str, str]]) -> list[Finding]:
+    """Scan an explicitly supplied, bounded source snapshot without filesystem writes.
+
+    The caller must supply a trusted repository revision and must reject symlinks
+    while collecting the snapshot. This function validates repository-relative
+    paths and content limits, then analyzes Python files using the existing
+    read-only AST rules. It never imports or executes submitted source.
+    """
+    max_files = 500
+    max_file_bytes = 1_048_576
+    max_total_bytes = 5_242_880
+    findings: list[Finding] = []
+    seen_paths: set[str] = set()
+    total_bytes = 0
+    file_count = 0
+
+    for raw_path, source in files:
+        file_count += 1
+        if file_count > max_files:
+            raise ValueError("snapshot exceeds the maximum file count")
+        if not isinstance(raw_path, str) or not isinstance(source, str):
+            raise ValueError("snapshot paths and contents must be strings")
+        if not raw_path or "\\\\" in raw_path or raw_path.startswith("/"):
+            raise ValueError("snapshot paths must be relative POSIX paths")
+        parts = raw_path.split("/")
+        if any(part in {"", ".", ".."} for part in parts):
+            raise ValueError("snapshot path is not normalized")
+        path = PurePosixPath(raw_path)
+        if path.is_absolute() or path.as_posix() != raw_path:
+            raise ValueError("snapshot path is not normalized")
+        if parts[0].endswith(":"):
+            raise ValueError("absolute or drive-qualified paths are not allowed")
+        if any(part in DEFAULT_EXCLUDED_DIRS for part in parts[:-1]):
+            raise ValueError("snapshot contains an excluded directory")
+        normalized = path.as_posix()
+        if normalized in seen_paths:
+            raise ValueError("snapshot contains duplicate paths")
+        seen_paths.add(normalized)
+
+        filename = parts[-1].lower()
+        if filename in SENSITIVE_NAMES or (filename.startswith(".env.") and filename != ".env.example"):
+            raise ValueError("snapshot contains a sensitive file")
+        if not any(filename.endswith(extension) for extension in DEFAULT_EXTENSIONS):
+            raise ValueError("snapshot contains a disallowed file type")
+
+        encoded = source.encode("utf-8")
+        if b"\\x00" in encoded:
+            raise ValueError("snapshot files must not contain NUL bytes")
+        if len(encoded) > max_file_bytes:
+            raise ValueError("snapshot file exceeds the maximum size")
+        total_bytes += len(encoded)
+        if total_bytes > max_total_bytes:
+            raise ValueError("snapshot exceeds the maximum aggregate size")
+
+        if path.suffix.lower() not in {".py", ".pyi"}:
+            continue
+        try:
+            visitor = _PythonSecurityVisitor(source, normalized)
+            visitor.visit(ast.parse(source, filename=normalized))
+        except (SyntaxError, ValueError):
+            continue
+        unique = {
+            (item.id, item.location, item.evidence): item
+            for item in visitor.findings
+        }
+        findings.extend(unique.values())
+
     return sorted(findings, key=lambda finding: (finding.location, finding.id))
