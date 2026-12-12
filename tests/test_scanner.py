@@ -325,6 +325,38 @@ class ScannerTests(unittest.TestCase):
             )
             self.assertEqual(scan_repository(root), [])
 
+    def test_detects_noncryptographic_random_in_password_reset_flow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                'def create_password_reset_token():\n'
+                '    return str(random.randint(100000, 999999))\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual([finding.id for finding in findings], ["RSE-AUTH-003"])
+            self.assertEqual(findings[0].severity.value, "Medium")
+
+    def test_does_not_flag_secrets_token_in_password_reset_flow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "auth.py").write_text(
+                'def create_password_reset_token():\n'
+                '    return secrets.token_urlsafe(32)\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(scan_repository(root), [])
+
+    def test_does_not_flag_randomness_outside_authentication_token_flow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "reports.py").write_text(
+                'def choose_random_report_sample():\n'
+                '    return random.choice(records)\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(scan_repository(root), [])
+
     def test_skips_invalid_python_without_crashing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
