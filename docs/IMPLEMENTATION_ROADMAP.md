@@ -32,13 +32,17 @@ Build a defensive analyzer tailored to Rahat Öyrən's security model. RSE must 
 
 ## Immediate execution sequence
 
-1. Finish the authorization-review rule boundary tests, including router-level dependencies and route path variants.
-2. Expand synthetic RBAC and tenant-isolation fixtures to cover role checks, update/delete paths, helper aliases, and service-layer authorization; do not use real student or school data.
-3. Introduce separate, testable rule modules before the Python scanner grows further.
-4. Expand authentication-lifecycle checks with explicit false-positive limits; current rules are review signals, not proof of missing external controls.
-5. Implement a TypeScript compiler API-backed parser in an isolated analyzer package, with pinned Node/package versions and no execution of scanned code.
-6. Add React/TypeScript AST rules with positive/negative synthetic fixtures.
-7. Expand report metadata and regression baselines only after the rule set is stable.
+Completed in the current foundation pass:
+- Authorization and RBAC boundary tests for visible dependencies, role guards, and tenant-scoped query patterns.
+- Authentication lifecycle review signals for token expiry, single-use invalidation, weak token randomness, and sensitive-route rate limiting.
+- Async authentication handlers now receive the same weak-randomness review as synchronous handlers; a dedicated negative/positive regression fixture covers this path.
+- Current validation: 49 unit tests pass; push and pull-request CI both pass on the current branch head.
+
+Next:
+1. Introduce separate, testable rule modules before the Python scanner grows further.
+2. Implement a TypeScript compiler API-backed parser in an isolated analyzer package, with a pinned Node LTS version, exact package version, committed lockfile, and no execution of scanned code.
+3. Add React/TypeScript AST rules with positive/negative synthetic fixtures.
+4. Expand report metadata and regression baselines only after the rule set is stable.
 
 ## Non-negotiable boundaries
 
