@@ -112,9 +112,9 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         ):
             self._add_sql(node)
 
-        if self._is_jwt_call(call_name) and self._has_literal_jwt_key(node):
+        if self._is_jwt_encode(call_name) and self._has_literal_jwt_key(node):
             self._add(
-                "RSE-PY-007", "JWT signing or verification uses a literal key",
+                "RSE-PY-007", "JWT signing uses a literal key",
                 Severity.HIGH, 0.91, "secret-management", node,
                 "A key embedded in source may be exposed through repository access and history.",
                 "The literal is an active signing or verification key rather than a placeholder or test fixture.",
@@ -183,12 +183,8 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
                 return
 
     @staticmethod
-    def _is_jwt_call(call_name: str) -> bool:
-        return (
-            call_name in {"jwt.decode", "jwt.encode", "jose.jwt.decode", "jose.jwt.encode"}
-            or call_name.endswith(".jwt.decode")
-            or call_name.endswith(".jwt.encode")
-        )
+    def _is_jwt_encode(call_name: str) -> bool:
+        return call_name in {"jwt.encode", "jose.jwt.encode"} or call_name.endswith(".jwt.encode")
 
     @classmethod
     def _has_literal_jwt_key(cls, node: ast.Call) -> bool:
