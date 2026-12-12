@@ -190,6 +190,8 @@ The current AST analyzer includes the following conservative signals:
 - `RSE-API-001`: informational review signal for selected sensitive route paths with no visible `Depends`/`Security` declaration or recognized `APIRouter`-level dependency. Global middleware and external authorization layers are not inferred, so this is not a vulnerability confirmation.
 - `RSE-API-002`: low-severity review signal for selected sensitive FastAPI-style routes that perform an ID-oriented lookup of `Student`, `Submission`, `Grade`, or `Assignment` without a visible tenant predicate or recognized tenant-scope helper in the same function. A separate service layer, middleware, or wrapper may enforce the boundary; the rule does not infer those controls and does not confirm IDOR.
 - `RSE-API-003`: low-severity review signal for selected sensitive write routes (`POST`, `PUT`, `PATCH`, `DELETE`) without a visible role/permission helper, role comparison, or recognized router-level role dependency. Authentication-only dependencies do not satisfy this check. External policy layers and service-level guards are not inferred.
+- `RSE-AUTH-001`: high-severity signal when a recognized JWT decode call explicitly sets `verify_exp=False`.
+- `RSE-AUTH-002`: medium-severity signal when a recognized JWT decode call explicitly sets `verify_aud=False` or `verify_iss=False`. Separate claim-validation layers are not inferred.
 
 These checks are syntax-based signals, not complete semantic analysis. They may miss aliases, dynamically assembled configuration, wrapper functions, and framework-specific abstractions. They do not establish whether a route is reachable or whether a decoded token is trusted. Every result requires contextual review.
 
