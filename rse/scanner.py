@@ -199,7 +199,10 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         for child in ast.walk(node):
             if isinstance(child, ast.Call):
                 leaf = cls._call_name(child.func).rsplit(".", 1)[-1].lower()
-                if leaf in guard_names:
+                if leaf in guard_names or (
+                    leaf.startswith("require_")
+                    and any(term in leaf for term in ("admin", "teacher", "director", "role", "permission"))
+                ):
                     return True
             if isinstance(child, ast.Compare):
                 compared = [child.left, *child.comparators]
