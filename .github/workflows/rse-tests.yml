@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - security-engine-foundation
+      - python-rule-modules
   pull_request:
     branches:
       - main
