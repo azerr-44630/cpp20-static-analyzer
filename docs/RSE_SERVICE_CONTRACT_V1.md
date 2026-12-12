@@ -89,7 +89,9 @@ A heuristic result must never be labeled a confirmed vulnerability by default. A
 
 ## 5.1 Mapping from the current analyzer model
 
-V1 analysis is Python-only; the existing TypeScript analyzer is not invoked by this service contract. Frontend analysis requires a separately reviewed service-worker integration.\n\nThe current `Finding` model is not identical to the wire schema. The service adapter must normalize it explicitly; it must not silently serialize internal dataclasses as the public API:
+V1 analysis is Python-only; the existing TypeScript analyzer is not invoked by this service contract. Frontend analysis requires a separately reviewed service-worker integration.
+
+The current `Finding` model is not identical to the wire schema. The service adapter must normalize it explicitly; it must not silently serialize internal dataclasses as the public API:
 
 - Map internal severity values `Critical`, `High`, `Medium`, `Low`, and `Informational` to wire values `critical`, `high`, `medium`, `low`, and `informational`.
 - Preserve the numeric confidence score in the inclusive range `0.0–1.0`; do not convert it to an invented confidence band.
