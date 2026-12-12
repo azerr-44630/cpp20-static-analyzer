@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+DEFAULT_EXTENSIONS = frozenset({
+    ".py", ".pyi", ".js", ".jsx", ".ts", ".tsx", ".sql", ".json",
+    ".toml", ".ini", ".cfg", ".yaml", ".yml", ".md", ".txt", ".html",
+    ".css", ".sh", ".env.example",
+})
+DEFAULT_EXCLUDED_DIRS = frozenset({
+    ".git", ".venv", "venv", "node_modules", "__pycache__", "dist",
+    "build", ".next", "coverage", "vendor", "target",
+})
+SENSITIVE_NAMES = frozenset({".env", ".env.local", ".env.production", "secrets.json"})
+
+
+class ScopeViolation(ValueError):
+    """Raised when a requested path is outside the explicitly allowed scope."""
+
+
+@dataclass(frozen=True, slots=True)
+class ReadOnlyScope:
+    root: Path
+    extensions: frozenset[str] = DEFAULT_EXTENSIONS
+    excluded_dirs: frozenset[str] = DEFAULT_EXCLUDED_DIRS
+
+    def __post_init__(self) -> None:
+        resolved = self.root.expanduser().resolve(strict=True)
+        if not resolved.is_dir():
+            raise ScopeViolation("scope root must be an existing directory")
+        object.__setattr__(self, "root", resolved)
+
+    def authorize(self, candidate: Path) -> Path:
+        """Return a safe regular file path beneath root; reject symlink inputs."""
+        raw = candidate if candidate.is_absolute() else self.root / candidate
+        try:
+            relative = raw.relative_to(self.root)
+        except ValueError as exc:
+            raise ScopeViolation("path is outside the configured repository root") from exc
+
+        current = self.root
+        for part in relative.parts:
+            if part in {"", ".", ".."}:
+                raise ScopeViolation("path traversal is not allowed")
+            current = current / part
+            if current.is_symlink():
+                raise ScopeViolation("symlinks are not allowed in analysis scope")
+
+        resolved = current.resolve(strict=True)
+        if not resolved.is_relative_to(self.root):
+            raise ScopeViolation("resolved path escaped the configured repository root")
+        if not resolved.is_file():
+            raise ScopeViolation("only regular files may be read")
+        if resolved.name in SENSITIVE_NAMES or resolved.name.startswith(".env."):
+            if resolved.name != ".env.example":
+                raise ScopeViolation("sensitive environment files are excluded")
+        if not any(resolved.name.endswith(ext) for ext in self.extensions):
+            raise ScopeViolation("file extension is not in the read allowlist")
+        return resolved
+
+    def iter_files(self):
+        """Yield allowlisted files without entering excluded or symlinked directories."""
+        for directory, dirnames, filenames in os.walk(self.root, followlinks=False):
+            base = Path(directory)
+            dirnames[:] = sorted(
+                name for name in dirnames
+                if name not in self.excluded_dirs and not (base / name).is_symlink()
+            )
+            for filename in sorted(filenames):
+                path = base / filename
+                try:
+                    yield self.authorize(path)
+                except (ScopeViolation, OSError):
+                    continue
