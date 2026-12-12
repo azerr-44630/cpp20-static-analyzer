@@ -1,7 +1,7 @@
 # RSE Implementation Roadmap
 
 **Project:** Rahat Security Engine (RSE)  
-**Working branch:** `security-engine-foundation`  
+**Working branch:** `main` (feature work on dedicated branches)  
 **Operating mode:** Read-only analysis, synthetic fixtures, evidence-first findings  
 **Last updated:** 2026-12-12
 
@@ -14,7 +14,7 @@ Build a defensive analyzer tailored to Rahat Öyrən's security model. RSE must 
 | Gate | Scope | Status | Exit evidence |
 |---|---|---|---|
 | G0 — Repository safety foundation | Scope allowlist, path traversal protection, symlink handling, bounded reads, audit redaction, CI | Complete | Unit tests and CI pass |
-| G1 — Python security signals | TLS verification, subprocess shell use, likely literal credentials, interpolated SQL, JWT verification, JWT signing keys, credentialed wildcard CORS | Complete | Rule-specific positive and negative tests |
+| G1 — Python security signals | TLS verification, subprocess shell use, likely literal credentials, interpolated SQL, JWT verification, JWT signing keys, credentialed wildcard CORS | Complete | Rule-specific positive and negative tests; implementation split into `rse/rules/` mixins |
 | G2 — API authorization review | Identify sensitive FastAPI-style routes without visible local/router-level dependencies | Initial | Informational-only rule; global middleware and external policy are not inferred |
 | G3 — Tenant/RBAC review | Build conservative checks and synthetic examples for school scope, ownership, role assignment, and object-level authorization | Initial | `RSE-API-002` reviews ID-only sensitive-record lookups; `RSE-API-003` reviews sensitive writes without visible role/permission guards; synthetic positive/negative tests added |
 | G4 — Authentication lifecycle review | Password reset, email verification, JWT expiry/issuer/audience, token invalidation, rate-limit review signals | Initial | `RSE-AUTH-001`/`002` review disabled JWT claims; `003` reviews weak randomness; `004`/`005` review visible expiry and single-use invalidation; `006` reviews visible rate-limit controls; synthetic positive/negative tests added |
@@ -38,7 +38,12 @@ Completed in the current foundation pass:
 - Async authentication handlers now receive the same weak-randomness review as synchronous handlers; a dedicated negative/positive regression fixture covers this path.
 - Current validation: 49 unit tests pass; push and pull-request CI both pass on the current branch head.
 
-Next:
+Completed in the current modularization pass:
+- Split API authorization/tenant/RBAC checks into `rse/rules/api.py`.
+- Split authentication lifecycle checks into `rse/rules/auth.py`.
+- Split hard-coded secret assignment checks into `rse/rules/secrets.py`.
+- Kept scanner entrypoints, rule IDs, finding schema, and read-only behavior unchanged; all 49 Python and 10 frontend tests pass.
+
 Completed in the current frontend pass:
 - Added an isolated TypeScript compiler API scanner with a pinned Node 24 runtime line and TypeScript 5.9.3 dependency/lockfile.
 - Added initial AST rules RSE-FE-001 through RSE-FE-005 and positive/negative synthetic tests.
@@ -48,8 +53,7 @@ Completed in the current frontend pass:
 Next:
 1. Validate the new Node CI job and adjust the lockfile if npm reports reproducibility issues.
 2. Add focused tests for symlink rejection, oversized files, and the CLI's explicit-root behavior.
-3. Split the growing Python scanner into independently testable rule modules.
-4. Expand report metadata and regression baselines only after the rule set is stable.
+3. Expand report metadata and regression baselines only after the rule set is stable.
 
 ## Non-negotiable boundaries
 
