@@ -469,7 +469,7 @@ class _PythonSecurityVisitor(ast.NodeVisitor):
         if not is_recovery_flow:
             return
 
-        source = ast.get_source_segment("\\n".join(self.lines), node) or ""
+        source = ast.get_source_segment("".join(line + chr(10) for line in self.lines), node) or ""
         lowered = source.lower()
         expiry_markers = (
             "expires_at", "expires", "expiry", "expiration", "valid_until",
