@@ -60,6 +60,142 @@ function walk(root, current = root, output = []) {
 const sensitiveName = /(?:access[_-]?token|refresh[_-]?token|auth(?:entication)?[_-]?token|jwt|password|passwd|secret|api[_-]?key|authorization)/i;
 const tokenName = /(?:token|jwt|auth)/i;
 
+
+function isFunctionScope(node) {
+  return ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) ||
+    ts.isArrowFunction(node) || ts.isMethodDeclaration(node) ||
+    ts.isConstructorDeclaration(node) || ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node);
+}
+
+function propertyPath(node) {
+  if (ts.isIdentifier(node)) return node.text;
+  if (ts.isPropertyAccessExpression(node)) {
+    const prefix = propertyPath(node.expression);
+    return prefix ? prefix + "." + node.name.text : "";
+  }
+  if (ts.isElementAccessExpression(node) && node.argumentExpression &&
+      ts.isStringLiteralLike(node.argumentExpression)) {
+    const prefix = propertyPath(node.expression);
+    return prefix ? prefix + "." + node.argumentExpression.text : "";
+  }
+  return "";
+}
+
+function isTaintedExpression(node, taintedNames) {
+  if (ts.isIdentifier(node) && taintedNames.has(node.text)) return true;
+  const pathValue = propertyPath(node);
+  if (new Set([
+    "location.search", "location.href", "window.location.search",
+    "window.location.href", "request.url", "request.query",
+    "req.url", "req.query"
+  ]).has(pathValue)) return true;
+  if (pathValue.endsWith(".target.value")) return true;
+  let tainted = false;
+  ts.forEachChild(node, child => {
+    if (!tainted && isTaintedExpression(child, taintedNames)) tainted = true;
+  });
+  return tainted;
+}
+
+function walkScope(node, scope, callback) {
+  callback(node);
+  ts.forEachChild(node, child => {
+    if (child !== scope && isFunctionScope(child)) return;
+    walkScope(child, scope, callback);
+  });
+}
+
+function collectFunctionScopes(node, scopes) {
+  ts.forEachChild(node, child => {
+    if (isFunctionScope(child)) scopes.push(child);
+    collectFunctionScopes(child, scopes);
+  });
+}
+
+function analyzeTaintedFlows(sourceFile, add) {
+  const scopes = [sourceFile];
+  collectFunctionScopes(sourceFile, scopes);
+  for (const scope of scopes) {
+    const nodes = [];
+    walkScope(scope, scope, node => nodes.push(node));
+    const taintedNames = new Set();
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const node of nodes) {
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
+            node.initializer && isTaintedExpression(node.initializer, taintedNames) &&
+            !taintedNames.has(node.name.text)) {
+          taintedNames.add(node.name.text);
+          changed = true;
+        }
+        if (ts.isBinaryExpression(node) &&
+            node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+            ts.isIdentifier(node.left) &&
+            isTaintedExpression(node.right, taintedNames) &&
+            !taintedNames.has(node.left.text)) {
+          taintedNames.add(node.left.text);
+          changed = true;
+        }
+      }
+    }
+
+    for (const node of nodes) {
+      let sinkExpression = null;
+      let sinkTitle = "";
+      if (ts.isBinaryExpression(node) &&
+          node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+          ts.isPropertyAccessExpression(node.left) &&
+          node.left.name.text === "innerHTML") {
+        sinkExpression = node.right;
+        sinkTitle = "User-controlled data may reach innerHTML";
+      } else if (ts.isJsxAttribute(node) &&
+          node.name.getText(sourceFile) === "dangerouslySetInnerHTML") {
+        sinkExpression = node.initializer;
+        sinkTitle = "User-controlled data may reach dangerouslySetInnerHTML";
+      } else if (ts.isCallExpression(node)) {
+        const callee = node.expression;
+        if ((ts.isIdentifier(callee) && callee.text === "eval") ||
+            (ts.isPropertyAccessExpression(callee) && callee.name.text === "eval")) {
+          sinkExpression = node.arguments[0] ?? null;
+          sinkTitle = "User-controlled data may reach eval";
+        } else if (ts.isPropertyAccessExpression(callee) &&
+            callee.name.text === "setItem" &&
+            ts.isIdentifier(callee.expression) &&
+            ["localStorage", "sessionStorage"].includes(callee.expression.text) &&
+            node.arguments.length >= 2 &&
+            ts.isStringLiteralLike(node.arguments[0]) &&
+            sensitiveName.test(node.arguments[0].text)) {
+          sinkExpression = node.arguments[1];
+          sinkTitle = "User-controlled data may reach credential-like browser storage";
+        } else if (ts.isPropertyAccessExpression(callee) &&
+            callee.name.text === "set" &&
+            ts.isIdentifier(callee.expression) &&
+            callee.expression.text === "params" &&
+            node.arguments.length >= 2 &&
+            ts.isStringLiteralLike(node.arguments[0]) &&
+            sensitiveName.test(node.arguments[0].text)) {
+          sinkExpression = node.arguments[1];
+          sinkTitle = "User-controlled data may reach a sensitive URL parameter";
+        }
+      } else if (ts.isNewExpression(node) &&
+          ts.isIdentifier(node.expression) &&
+          node.expression.text === "Function") {
+        sinkExpression = node.arguments?.[node.arguments.length - 1] ?? null;
+        sinkTitle = "User-controlled data may reach the Function constructor";
+      }
+      if (sinkExpression && isTaintedExpression(sinkExpression, taintedNames)) {
+        add(
+          "RSE-FE-006", sinkExpression, sinkTitle,
+          "A source-like browser/request value reaches a security-sensitive sink through local variable assignments.",
+          "Trace the full data path and validate or contextually encode the value before the sink. Sanitizer behavior is not inferred by this prototype."
+        );
+      }
+    }
+  }
+}
+
 export function analyzeSource(source, fileName = "source.tsx") {
   const scriptKind = /\.tsx$/i.test(fileName) ? ts.ScriptKind.TSX
     : /\.jsx$/i.test(fileName) ? ts.ScriptKind.JSX
@@ -138,6 +274,7 @@ export function analyzeSource(source, fileName = "source.tsx") {
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
+  analyzeTaintedFlows(sourceFile, add);
   return { findings, skipped: false };
 }
 

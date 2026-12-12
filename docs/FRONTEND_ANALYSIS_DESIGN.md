@@ -47,3 +47,8 @@ npm run scan -- /path/to/approved/source
 ```
 
 The scan command emits JSON findings and skipped-file diagnostics. Only explicitly supplied directories are scanned; the Rahat Öyrən application repository is not accessed by this workflow.
+
+
+## Initial intra-procedural taint prototype
+
+`RSE-FE-006` tracks selected browser/request sources (`location.search`, `location.href`, `event.target.value`, `req.query`, `request.url`) through simple local variable assignments and aliases within one function scope. It reports when such values reach selected HTML, dynamic-code, credential-like storage, or sensitive URL-parameter sinks. It does not perform interprocedural analysis, control-flow/path-sensitive reasoning, destructuring or object-field tracking, framework-specific source discovery, or sanitizer modeling. Findings are low-confidence review signals; a recognized sanitizer is not automatically treated as safe.

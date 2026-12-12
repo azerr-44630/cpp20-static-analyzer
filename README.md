@@ -66,4 +66,4 @@ npm test
 npm run scan -- /path/to/approved/source
 ```
 
-It currently emits low-confidence review signals for dangerous HTML sinks, credential-like browser storage, dynamic code execution, credential-like URL parameters, and sensitive console logging. See `docs/FRONTEND_ANALYSIS_DESIGN.md` for scope and limitations.
+It currently emits low-confidence review signals for dangerous HTML sinks, credential-like browser storage, dynamic code execution, credential-like URL parameters, sensitive console logging, and selected local source-to-sink flows (`RSE-FE-006`). See `docs/FRONTEND_ANALYSIS_DESIGN.md` for scope and limitations.
