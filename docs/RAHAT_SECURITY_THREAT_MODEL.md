@@ -192,6 +192,7 @@ The current AST analyzer includes the following conservative signals:
 - `RSE-API-003`: low-severity review signal for selected sensitive write routes (`POST`, `PUT`, `PATCH`, `DELETE`) without a visible role/permission helper, role comparison, or recognized router-level role dependency. Authentication-only dependencies do not satisfy this check. External policy layers and service-level guards are not inferred.
 - `RSE-AUTH-001`: high-severity signal when a recognized JWT decode call explicitly sets `verify_exp=False`.
 - `RSE-AUTH-002`: medium-severity signal when a recognized JWT decode call explicitly sets `verify_aud=False` or `verify_iss=False`. Separate claim-validation layers are not inferred.
+- `RSE-AUTH-003`: medium-severity signal when a function named for reset/verification uses Python's `random` module. The analyzer cannot prove that the generated value is actually a security token; the result requires review.
 
 These checks are syntax-based signals, not complete semantic analysis. They may miss aliases, dynamically assembled configuration, wrapper functions, and framework-specific abstractions. They do not establish whether a route is reachable or whether a decoded token is trusted. Every result requires contextual review.
 
