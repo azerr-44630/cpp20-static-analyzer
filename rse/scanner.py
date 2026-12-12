@@ -337,7 +337,7 @@ def scan_source_snapshot(files: Iterable[tuple[str, str]]) -> list[Finding]:
             raise ValueError("snapshot exceeds the maximum file count")
         if not isinstance(raw_path, str) or not isinstance(source, str):
             raise ValueError("snapshot paths and contents must be strings")
-        if not raw_path or "\\\\" in raw_path or "\x00" in raw_path or raw_path.startswith("/"):
+        if not raw_path or "\\" in raw_path or "\x00" in raw_path or raw_path.startswith("/"):
             raise ValueError("snapshot paths must be relative POSIX paths")
         parts = raw_path.split("/")
         if any(part in {"", ".", ".."} for part in parts):
