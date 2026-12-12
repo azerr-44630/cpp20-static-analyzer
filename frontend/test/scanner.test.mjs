@@ -118,3 +118,64 @@ test("tracks URLSearchParams input into a credential-like storage value", () => 
   const result = analyzeSource(source, "auth.ts");
   assert.deepEqual(result.findings.map(x => x.rule_id).sort(), ["RSE-FE-002", "RSE-FE-006"]);
 });
+
+
+test("recognizes DOMPurify.sanitize directly at an innerHTML sink", () => {
+  const source = [
+    "function render() {",
+    "  const raw = location.search;",
+    "  element.innerHTML = DOMPurify.sanitize(raw);",
+    "}"
+  ].join(String.fromCharCode(10));
+  const result = analyzeSource(source, "sanitized.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id), ["RSE-FE-001"]);
+});
+
+test("tracks const aliases of DOMPurify-sanitized HTML values", () => {
+  const source = [
+    "function render() {",
+    "  const raw = location.search;",
+    "  const clean = DOMPurify.sanitize(raw);",
+    "  const safeAlias = clean;",
+    "  element.innerHTML = safeAlias;",
+    "}"
+  ].join(String.fromCharCode(10));
+  const result = analyzeSource(source, "sanitized-alias.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id), ["RSE-FE-001"]);
+});
+
+test("recognizes sanitized __html values in JSX without suppressing the HTML review rule", () => {
+  const source = [
+    "function render() {",
+    "  const raw = location.search;",
+    "  const clean = DOMPurify.sanitize(raw);",
+    "  return <div dangerouslySetInnerHTML={{ __html: clean }} />;",
+    "}"
+  ].join(String.fromCharCode(10));
+  const result = analyzeSource(source, "sanitized.tsx");
+  assert.deepEqual(result.findings.map(x => x.rule_id), ["RSE-FE-001"]);
+});
+
+test("does not trust arbitrary functions named sanitize", () => {
+  const source = [
+    "function render() {",
+    "  const raw = location.search;",
+    "  const clean = sanitize(raw);",
+    "  element.innerHTML = clean;",
+    "}"
+  ].join(String.fromCharCode(10));
+  const result = analyzeSource(source, "unknown-sanitizer.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id).sort(), ["RSE-FE-001", "RSE-FE-006"]);
+});
+
+test("HTML sanitizer recognition does not suppress taint at dynamic-code sinks", () => {
+  const source = [
+    "function run() {",
+    "  const raw = location.search;",
+    "  const clean = DOMPurify.sanitize(raw);",
+    "  eval(clean);",
+    "}"
+  ].join(String.fromCharCode(10));
+  const result = analyzeSource(source, "wrong-context.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id).sort(), ["RSE-FE-003", "RSE-FE-006"]);
+});
