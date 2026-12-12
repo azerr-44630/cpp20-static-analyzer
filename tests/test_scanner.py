@@ -368,11 +368,11 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "auth.py").write_text(
-                '@router.post("/password-reset/confirm")\\n'
-                'async def confirm_password_reset(token: str):\\n'
-                '    user = find_user_by_reset_token(token)\\n'
-                '    update_password(user)\\n'
-                '    return {"ok": True}\\n',
+                '@router.post("/password-reset/confirm")\n'
+                'async def confirm_password_reset(token: str):\n'
+                '    user = find_user_by_reset_token(token)\n'
+                '    update_password(user)\n'
+                '    return {"ok": True}\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
@@ -385,14 +385,14 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "auth.py").write_text(
-                '@router.post("/password-reset/confirm")\\n'
-                '@limiter.limit("5/minute")\\n'
-                'async def confirm_password_reset(token: str):\\n'
-                '    expires_at = token_record.expires_at\\n'
-                '    if expires_at < utcnow():\\n'
-                '        raise HTTPException(status_code=400)\\n'
-                '    token_record.used_at = utcnow()\\n'
-                '    return {"ok": True}\\n',
+                '@router.post("/password-reset/confirm")\n'
+                '@limiter.limit("5/minute")\n'
+                'async def confirm_password_reset(token: str):\n'
+                '    expires_at = token_record.expires_at\n'
+                '    if expires_at < utcnow():\n'
+                '        raise HTTPException(status_code=400)\n'
+                '    token_record.used_at = utcnow()\n'
+                '    return {"ok": True}\n',
                 encoding="utf-8",
             )
             self.assertEqual(scan_repository(root), [])
@@ -401,9 +401,9 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "auth.py").write_text(
-                '@router.post("/login")\\n'
-                'async def login(credentials):\\n'
-                '    return authenticate(credentials)\\n',
+                '@router.post("/login")\n'
+                'async def login(credentials):\n'
+                '    return authenticate(credentials)\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
@@ -413,9 +413,9 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "routes.py").write_text(
-                '@router.post("/assignments")\\n'
-                'async def create_assignment(payload):\\n'
-                '    return save(payload)\\n',
+                '@router.post("/assignments")\n'
+                'async def create_assignment(payload):\n'
+                '    return save(payload)\n',
                 encoding="utf-8",
             )
             self.assertEqual(scan_repository(root), [])
