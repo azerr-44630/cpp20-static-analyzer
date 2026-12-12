@@ -239,6 +239,60 @@ class ScannerTests(unittest.TestCase):
             findings = scan_repository(root)
             self.assertNotIn("RSE-API-002", {finding.id for finding in findings})
 
+    def test_flags_sensitive_write_route_with_authentication_but_no_role_guard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.post("/schools/{school_id}/teachers")\n'
+                'async def create_teacher(payload: TeacherCreate, current_user=Depends(get_current_user)):\n'
+                '    return create_user(payload)\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            role_findings = [finding for finding in findings if finding.id == "RSE-API-003"]
+            self.assertEqual(len(role_findings), 1)
+            self.assertEqual(role_findings[0].severity.value, "Low")
+            self.assertEqual(role_findings[0].category, "authorization")
+
+    def test_does_not_flag_sensitive_write_with_explicit_role_dependency(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.post("/schools/{school_id}/teachers")\n'
+                'async def create_teacher(payload: TeacherCreate, current_user=Depends(require_director)):\n'
+                '    return create_user(payload)\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertNotIn("RSE-API-003", {finding.id for finding in findings})
+
+    def test_does_not_flag_sensitive_write_with_inline_role_comparison(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.patch("/students/{student_id}/grades")\n'
+                'async def update_grade(student_id: int, current_user=Depends(get_current_user)):\n'
+                '    if current_user.role != "teacher":\n'
+                '        raise HTTPException(status_code=403)\n'
+                '    return update_record(student_id)\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertNotIn("RSE-API-003", {finding.id for finding in findings})
+
+    def test_does_not_flag_sensitive_write_with_router_level_role_dependency(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                'router = APIRouter(dependencies=[Depends(require_school_admin)])\n'
+                '@router.delete("/schools/{school_id}/students/{student_id}")\n'
+                'async def delete_student(student_id: int):\n'
+                '    return delete_record(student_id)\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertNotIn("RSE-API-003", {finding.id for finding in findings})
+
     def test_skips_invalid_python_without_crashing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
