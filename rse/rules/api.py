@@ -14,15 +14,21 @@ class ApiRuleMixin:
         controls and must not suppress the unauthenticated-route review signal.
         """
         exact_auth_names = {
-            "get_user", "get_current_user", "get_current_active_user",
+            "get_current_user", "get_current_active_user",
             "get_authenticated_user", "get_active_user", "get_request_user",
             "require_user", "require_auth", "require_authenticated",
             "require_school_user", "require_teacher", "require_student",
             "require_school_admin", "verify_token", "verify_access_token",
             "authenticate_user", "authenticated_user", "current_user",
         }
-        auth_terms = ("auth", "authenticated", "current_user", "principal")
-        role_terms = ("user", "teacher", "student", "admin", "director", "principal")
+        auth_terms = (
+            "authenticated", "current_user", "principal", "auth_user",
+            "auth_required", "verify_token", "verify_access_token", "authenticate",
+        )
+        role_terms = (
+            "user", "teacher", "student", "admin", "director", "principal",
+            "role", "permission",
+        )
         for child in ast.walk(node):
             if not isinstance(child, ast.Call):
                 continue
