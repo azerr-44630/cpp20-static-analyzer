@@ -188,9 +188,9 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "routes.py").write_text(
-                '@router.get("/schools/{school_id}/students")\\n'
-                'async def list_students(session=Depends(get_session)):\\n'
-                '    return session.query(Student).all()\\n',
+                '@router.get("/schools/{school_id}/students")\n'
+                'async def list_students(session=Depends(get_session)):\n'
+                '    return session.query(Student).all()\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
