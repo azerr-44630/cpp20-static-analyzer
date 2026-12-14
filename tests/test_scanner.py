@@ -242,7 +242,7 @@ class ScannerTests(unittest.TestCase):
             self.assertNotIn("RSE-API-002", ids)
             self.assertIn("RSE-API-004", ids)
 
-    def tenant_helper_does_not_replace_learning_memory_owner_check(self):
+    def test_tenant_helper_does_not_replace_learning_memory_owner_check(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "routes.py").write_text(
