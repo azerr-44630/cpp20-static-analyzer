@@ -25,6 +25,7 @@ class SourceSnapshotTests(unittest.TestCase):
             "backend\\api.py",
             "C:/repo/api.py",
             "C:api.py",
+            "backend/a:b.py",
             "backend/./api.py",
             "backend/" + chr(0) + "api.py",
         ]
