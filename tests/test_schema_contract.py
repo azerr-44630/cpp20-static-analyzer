@@ -57,6 +57,8 @@ class SchemaContractTests(unittest.TestCase):
         self.assertTrue(list(self.request.iter_errors(payload)))
         payload["files"] = [{"path": "C:/repo/main.py", "content": "pass"}]
         self.assertTrue(list(self.request.iter_errors(payload)))
+        payload["files"] = [{"path": "backend/a:b.py", "content": "pass"}]
+        self.assertTrue(list(self.request.iter_errors(payload)))
         payload["files"] = [{"path": "src\\\\main.py", "content": "pass"}]
         self.assertTrue(list(self.request.iter_errors(payload)))
 
