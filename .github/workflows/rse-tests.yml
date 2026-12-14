@@ -5,6 +5,7 @@ on:
     branches:
       - security-engine-foundation
       - python-rule-modules
+      - feat/rse-versioned-service-contract
   pull_request:
     branches:
       - main
