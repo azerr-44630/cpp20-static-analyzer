@@ -184,6 +184,18 @@ class ScannerTests(unittest.TestCase):
             self.assertEqual([finding.id for finding in findings], ["RSE-API-001"])
             self.assertEqual(findings[0].severity.value, "Informational")
 
+    def test_flags_sensitive_route_with_database_dependency_but_no_authentication(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.get("/schools/{school_id}/students")\\n'
+                'async def list_students(session=Depends(get_session)):\\n'
+                '    return session.query(Student).all()\\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertIn("RSE-API-001", {finding.id for finding in findings})
+
     def test_does_not_flag_route_with_dependency_or_router_level_dependency(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
