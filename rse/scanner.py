@@ -68,6 +68,17 @@ class _PythonSecurityVisitor(ApiRuleMixin, AuthRuleMixin, SecretRuleMixin, ast.N
         call_name = self._call_name(node.func)
         leaf_name = call_name.rsplit(".", 1)[-1]
 
+        if call_name in {"eval", "exec", "builtins.eval", "builtins.exec"}:
+            operation = leaf_name
+            self._add(
+                "RSE-PY-008", "Dynamic Python code execution sink",
+                Severity.HIGH, 0.90, "code-execution", node,
+                "If untrusted input reaches this call, an attacker may execute arbitrary Python code with the process privileges.",
+                "The evaluated or executed source is influenced by user-controlled, repository-controlled, or otherwise untrusted data.",
+                "Avoid eval/exec for application input. Use a narrowly defined parser or an explicit allowlisted interpreter for the required operation.",
+                "Trace data flow into the call and add negative tests with Python expressions, imports, attribute access, and builtins.",
+            )
+
         is_tls_client = (
             call_name.startswith(_TLS_CLIENT_PREFIXES)
             and leaf_name in _TLS_METHODS
