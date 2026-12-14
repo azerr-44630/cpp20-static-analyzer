@@ -345,8 +345,8 @@ def scan_source_snapshot(files: Iterable[tuple[str, str]]) -> list[Finding]:
         path = PurePosixPath(raw_path)
         if path.is_absolute() or path.as_posix() != raw_path:
             raise ValueError("snapshot path is not normalized")
-        if len(parts[0]) >= 2 and parts[0][1] == ":":
-            raise ValueError("absolute or drive-qualified paths are not allowed")
+        if any(":" in part for part in parts):
+            raise ValueError("colon-containing path segments are not allowed")
         if any(part in DEFAULT_EXCLUDED_DIRS for part in parts[:-1]):
             raise ValueError("snapshot contains an excluded directory")
         normalized = path.as_posix()
