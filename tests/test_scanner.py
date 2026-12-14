@@ -184,6 +184,18 @@ class ScannerTests(unittest.TestCase):
             self.assertEqual([finding.id for finding in findings], ["RSE-API-001"])
             self.assertEqual(findings[0].severity.value, "Informational")
 
+    def test_does_not_treat_raw_oauth_scheme_as_authentication(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.get("/schools/{school_id}/students")\n'
+                'async def list_students(token=Security(oauth2_scheme)):\n'
+                '    return []\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertIn("RSE-API-001", {finding.id for finding in findings})
+
     def test_flags_sensitive_route_with_database_dependency_but_no_authentication(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -231,7 +243,7 @@ class ScannerTests(unittest.TestCase):
             root = Path(tmp)
             (root / "routes.py").write_text(
                 '@router.get("/students/{student_id}")\n'
-                'async def get_student(student_id: int, current_user=Depends(get_user), session=Depends(get_session)):\n'
+                'async def get_student(student_id: int, current_user=Depends(get_current_user), session=Depends(get_session)):\n'
                 '    return session.query(Student).filter(Student.id == student_id, Student.school_id == current_user.school_id).first()\n',
                 encoding="utf-8",
             )
