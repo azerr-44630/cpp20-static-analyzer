@@ -242,6 +242,21 @@ class ScannerTests(unittest.TestCase):
             self.assertNotIn("RSE-API-002", ids)
             self.assertIn("RSE-API-004", ids)
 
+    def tenant_helper_does_not_replace_learning_memory_owner_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.get("/api/learning_memory/{memory_id}")\n'
+                'async def get_memory(memory_id: int, current_user=Depends(get_current_user), session=Depends(get_session)):\n'
+                '    assert_school_access(current_user)\n'
+                '    return session.get(LearningMemory, memory_id)\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            ids = {finding.id for finding in findings}
+            self.assertNotIn("RSE-API-002", ids)
+            self.assertIn("RSE-API-004", ids)
+
     def test_does_not_flag_learning_memory_lookup_scoped_to_owner(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
