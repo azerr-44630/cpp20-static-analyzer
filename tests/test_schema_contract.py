@@ -48,6 +48,18 @@ class SchemaContractTests(unittest.TestCase):
         base["unexpected"] = True
         self.assertTrue(list(self.request.iter_errors(base)))
 
+    def test_request_rejects_traversal_and_windows_paths(self):
+        payload = {
+            "schema_version": "1.0",
+            "repository": {"repository_id": "repo", "revision": "c" * 40},
+            "files": [{"path": "../outside.py", "content": "pass"}],
+        }
+        self.assertTrue(list(self.request.iter_errors(payload)))
+        payload["files"] = [{"path": "C:/repo/main.py", "content": "pass"}]
+        self.assertTrue(list(self.request.iter_errors(payload)))
+        payload["files"] = [{"path": "src\\\\main.py", "content": "pass"}]
+        self.assertTrue(list(self.request.iter_errors(payload)))
+
     def test_request_rejects_invalid_revision_and_empty_snapshot(self):
         payload = {
             "schema_version": "1.0",
