@@ -211,8 +211,9 @@ class ApiRuleMixin:
             }):
                 route_is_sensitive = True
                 break
-        if not route_is_sensitive or self._has_tenant_scope(node):
+        if not route_is_sensitive:
             return
+        has_tenant_helper = self._has_tenant_scope(node)
 
         for child in ast.walk(node):
             if not isinstance(child, ast.Call):
@@ -260,7 +261,7 @@ class ApiRuleMixin:
                     "Add negative tests proving user A cannot read, update, or delete user B's memory/profile, including same-school and same-organization cases.",
                 )
 
-            if has_scope_predicate:
+            if has_scope_predicate or has_tenant_helper:
                 continue
             self._add(
                 "RSE-API-002", "Sensitive record lookup has no visible tenant scope",
