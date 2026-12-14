@@ -36,3 +36,6 @@ The current repository has a locked npm dependency manifest under `frontend/`, b
 - If a real credential is confirmed exposed, rotate it through its owner-managed secret system and invalidate affected sessions/tokens as appropriate.
 - Do not rotate production keys merely because a scanner emitted an unverified pattern.
 - Gitleaks history coverage depends on the checkout and repository history available to the workflow; GitHub server-side reflogs are not exposed by the normal repository API.
+
+
+See [the first SAST baseline and triage](SAST_BASELINE_2026-12-14.md) for the initial Bandit, Semgrep, Gitleaks, and npm audit results.
