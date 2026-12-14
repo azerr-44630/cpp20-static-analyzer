@@ -214,6 +214,75 @@ class ScannerTests(unittest.TestCase):
             self.assertEqual(tenant_findings[0].severity.value, "Low")
             self.assertEqual(tenant_findings[0].category, "tenant-isolation")
 
+    def test_flags_sqlalchemy_session_get_without_tenant_or_owner_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.get("/api/learning_memory/{memory_id}")\n'
+                'async def get_memory(memory_id: int, session=Depends(get_session)):\n'
+                '    return session.get(LearningMemory, memory_id)\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            ids = {finding.id for finding in findings}
+            self.assertIn("RSE-API-002", ids)
+            self.assertIn("RSE-API-004", ids)
+
+    def test_organization_scope_does_not_replace_learning_memory_owner_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.get("/api/learning_memory/{memory_id}")\n'
+                'async def get_memory(memory_id: int, current_user=Depends(get_current_user), session=Depends(get_session)):\n'
+                '    return session.query(LearningMemory).filter(LearningMemory.id == memory_id, LearningMemory.organization_id == current_user.organization_id).first()\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            ids = {finding.id for finding in findings}
+            self.assertNotIn("RSE-API-002", ids)
+            self.assertIn("RSE-API-004", ids)
+
+    def test_tenant_helper_does_not_replace_learning_memory_owner_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.get("/api/learning_memory/{memory_id}")\n'
+                'async def get_memory(memory_id: int, current_user=Depends(get_current_user), session=Depends(get_session)):\n'
+                '    assert_school_access(current_user)\n'
+                '    return session.get(LearningMemory, memory_id)\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            ids = {finding.id for finding in findings}
+            self.assertNotIn("RSE-API-002", ids)
+            self.assertIn("RSE-API-004", ids)
+
+    def test_does_not_flag_learning_memory_lookup_scoped_to_owner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.get("/api/learning_memory/{memory_id}")\n'
+                'async def get_memory(memory_id: int, current_user=Depends(get_current_user), session=Depends(get_session)):\n'
+                '    return session.query(LearningMemory).filter(LearningMemory.id == memory_id, LearningMemory.user_id == current_user.id).first()\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            ids = {finding.id for finding in findings}
+            self.assertNotIn("RSE-API-002", ids)
+            self.assertNotIn("RSE-API-004", ids)
+
+    def test_flags_session_get_for_student_without_school_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "routes.py").write_text(
+                '@router.get("/schools/{school_id}/students/{student_id}")\n'
+                'async def get_student(student_id: int, session=Depends(get_session)):\n'
+                '    return session.get(Student, student_id)\n',
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertIn("RSE-API-002", {finding.id for finding in findings})
+
     def test_does_not_flag_sensitive_lookup_scoped_to_school(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
