@@ -178,7 +178,11 @@ class ApiRuleMixin:
 
     @staticmethod
     def _is_sensitive_model_lookup(node: ast.Call) -> bool:
-        sensitive_models = {"student", "submission", "grade", "assignment"}
+        sensitive_models = {
+            "student", "submission", "grade", "assignment",
+            "learningmemory", "learning_memory", "memory",
+            "organization", "org", "profile", "profiles",
+        }
         for child in ast.walk(node):
             if isinstance(child, ast.Name) and child.id.lower() in sensitive_models:
                 return True
@@ -202,6 +206,8 @@ class ApiRuleMixin:
             if segments.intersection({
                 "school", "schools", "student", "students", "class", "classes",
                 "assignment", "assignments", "submission", "submissions", "grade", "grades",
+                "memory", "learning_memory", "profile", "profiles",
+                "organization", "organizations", "org", "user", "users",
             }):
                 route_is_sensitive = True
                 break
@@ -220,12 +226,41 @@ class ApiRuleMixin:
             # deliberately limited to visible query syntax and known scope helpers.
             source = ast.get_source_segment("\n".join(self.lines), child) or ""
             lowered = source.lower()
-            has_id_lookup = ".id" in lowered or "id=" in lowered or "id ==" in lowered
+            has_id_lookup = (
+                ".id" in lowered or "id=" in lowered or "id ==" in lowered
+                or (call_leaf == "get" and bool(child.args))
+            )
             has_scope_predicate = any(
                 marker in lowered
-                for marker in ("school_id", "tenant_id", "organization_id", "org_id")
+                for marker in (
+                    "school_id", "tenant_id", "organization_id", "org_id",
+                    "user_id", "owner_id", "created_by_id",
+                )
             )
-            if not has_id_lookup or has_scope_predicate:
+            if not has_id_lookup:
+                continue
+
+            user_owned_models = {"learningmemory", "learning_memory", "memory", "profile", "profiles"}
+            is_user_owned_lookup = any(
+                (isinstance(part, ast.Name) and part.id.lower() in user_owned_models)
+                or (isinstance(part, ast.Attribute) and part.attr.lower() in user_owned_models)
+                for part in ast.walk(child)
+            )
+            has_owner_scope = any(
+                marker in lowered
+                for marker in ("user_id", "owner_id", "student_id", "created_by_id", "account_id")
+            )
+            if is_user_owned_lookup and not has_owner_scope:
+                self._add(
+                    "RSE-API-004", "User-owned learning resource lookup has no visible owner scope",
+                    Severity.LOW, 0.62, "object-authorization", child,
+                    "A learner may access another user's learning memory or profile if an identifier is accepted without checking ownership.",
+                    "The lookup targets a memory/profile-like record by identifier and no user/owner/student/account ownership predicate is visible in the query.",
+                    "Constrain user-owned resources to the authenticated user's immutable identity; organization membership alone is not object ownership.",
+                    "Add negative tests proving user A cannot read, update, or delete user B's memory/profile, including same-school and same-organization cases.",
+                )
+
+            if has_scope_predicate:
                 continue
             self._add(
                 "RSE-API-002", "Sensitive record lookup has no visible tenant scope",
