@@ -8,10 +8,35 @@ from ..models import Severity
 class ApiRuleMixin:
     @classmethod
     def _has_dependency(cls, node: ast.AST) -> bool:
+        """Return true only for dependencies that visibly establish identity/authentication.
+
+        Generic FastAPI dependencies such as get_session/get_db are not access
+        controls and must not suppress the unauthenticated-route review signal.
+        """
+        exact_auth_names = {
+            "get_user", "get_current_user", "get_current_active_user",
+            "get_authenticated_user", "get_active_user", "get_request_user",
+            "require_user", "require_auth", "require_authenticated",
+            "require_school_user", "require_teacher", "require_student",
+            "require_school_admin", "verify_token", "verify_access_token",
+            "authenticate_user", "authenticated_user", "current_user",
+        }
+        auth_terms = ("auth", "authenticated", "current_user", "principal")
+        role_terms = ("user", "teacher", "student", "admin", "director", "principal")
         for child in ast.walk(node):
-            if isinstance(child, ast.Call):
-                name = cls._call_name(child.func)
-                if name.rsplit(".", 1)[-1] in {"Depends", "Security"}:
+            if not isinstance(child, ast.Call):
+                continue
+            if cls._call_name(child.func).rsplit(".", 1)[-1] not in {"Depends", "Security"}:
+                continue
+            for arg in child.args:
+                dependency_name = cls._call_name(arg).rsplit(".", 1)[-1].lower()
+                if dependency_name in exact_auth_names:
+                    return True
+                if dependency_name.startswith("require_") and any(
+                    term in dependency_name for term in role_terms
+                ):
+                    return True
+                if any(term in dependency_name for term in auth_terms):
                     return True
         return False
 
