@@ -39,12 +39,34 @@ class ApiRuleMixin:
         return protected
 
     @classmethod
+    def _contains_access_denial(cls, nodes: list[ast.stmt]) -> bool:
+        denial_calls = {"abort", "deny_access", "forbid", "raise_forbidden"}
+        for statement in nodes:
+            for child in ast.walk(statement):
+                if isinstance(child, ast.Raise):
+                    return True
+                if isinstance(child, ast.Call):
+                    leaf = cls._call_name(child.func).rsplit(".", 1)[-1].lower()
+                    if leaf in denial_calls:
+                        return True
+        return False
+
+    @classmethod
+    def _condition_checks_role(cls, node: ast.AST) -> bool:
+        role_attributes = {"role", "is_admin", "is_superuser", "permissions"}
+        return any(
+            isinstance(part, ast.Attribute) and part.attr.lower() in role_attributes
+            for part in ast.walk(node)
+        )
+
+    @classmethod
     def _has_role_guard(cls, node: ast.AST) -> bool:
         guard_names = {
             "require_role", "require_admin", "require_teacher", "require_director",
             "check_permission", "authorize", "authorize_role", "has_role",
             "assert_role", "require_permission",
         }
+
         def is_guard_name(name: str) -> bool:
             lowered = name.lower()
             return lowered in guard_names or (
@@ -62,15 +84,25 @@ class ApiRuleMixin:
                     for part in ast.walk(child)
                 ):
                     return True
-            if isinstance(child, ast.Compare):
-                compared = [child.left, *child.comparators]
-                if any(
-                    isinstance(part, ast.Attribute)
-                    and part.attr.lower() in {"role", "is_admin", "is_superuser", "permissions"}
-                    for expression in compared
-                    for part in ast.walk(expression)
-                ):
+
+            if not isinstance(child, ast.If) or not cls._condition_checks_role(child.test):
+                continue
+
+            # A comparison is a guard only when its rejecting branch visibly
+            # denies access. Merely mentioning current_user.role is not enough.
+            if isinstance(child.test, ast.Compare) and child.test.ops:
+                operator = child.test.ops[0]
+                if isinstance(operator, (ast.NotEq, ast.NotIn)) and cls._contains_access_denial(child.body):
                     return True
+                if isinstance(operator, (ast.Eq, ast.In)) and cls._contains_access_denial(child.orelse):
+                    return True
+            elif isinstance(child.test, ast.UnaryOp) and isinstance(child.test.op, ast.Not):
+                if cls._contains_access_denial(child.body):
+                    return True
+            elif cls._contains_access_denial(child.orelse):
+                # Handles positive boolean permission checks such as a truthy
+                # admin check with an explicit rejecting else branch.
+                return True
         return False
 
     @classmethod
