@@ -39,15 +39,16 @@ class ApiRuleMixin:
         return protected
 
     @classmethod
-    def _contains_access_denial(cls, node: ast.AST) -> bool:
+    def _contains_access_denial(cls, nodes: list[ast.stmt]) -> bool:
         denial_calls = {"abort", "deny_access", "forbid", "raise_forbidden"}
-        for child in ast.walk(node):
-            if isinstance(child, ast.Raise):
-                return True
-            if isinstance(child, ast.Call):
-                leaf = cls._call_name(child.func).rsplit(".", 1)[-1].lower()
-                if leaf in denial_calls:
+        for statement in nodes:
+            for child in ast.walk(statement):
+                if isinstance(child, ast.Raise):
                     return True
+                if isinstance(child, ast.Call):
+                    leaf = cls._call_name(child.func).rsplit(".", 1)[-1].lower()
+                    if leaf in denial_calls:
+                        return True
         return False
 
     @classmethod
