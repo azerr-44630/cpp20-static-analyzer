@@ -83,7 +83,7 @@ class ModelPoisoningAndPrivacyTests(unittest.TestCase):
             model = MicroLLM(str(Path(directory) / "model.json"))
             with self.assertRaises(ValueError):
                 model.train(
-                    " ".join(f"token{i}" for i in range(100_001)),
+                    " ".join(f"t{i}" for i in range(100_001)),
                     epochs=1, reviewed_by="reviewer", source_ref="source://too-large",
                 )
             self.assertFalse(model.is_trained)
