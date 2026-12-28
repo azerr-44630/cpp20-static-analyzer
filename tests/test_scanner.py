@@ -484,9 +484,9 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "routes.py").write_text(
-                '@router.get("/api/learning_memory/{memory_id}")\\n'
-                'async def get_memory(memory_id: int, session=Depends(get_session)):\\n'
-                '    return session.get(LearningMemory, memory_id)\\n',
+                '@router.get("/api/learning_memory/{memory_id}")\n'
+                'async def get_memory(memory_id: int, session=Depends(get_session)):\n'
+                '    return session.get(LearningMemory, memory_id)\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
@@ -498,9 +498,9 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "routes.py").write_text(
-                '@router.get("/api/learning_memory/{memory_id}")\\n'
-                'async def get_memory(memory_id: int, current_user=Depends(get_current_user), session=Depends(get_session)):\\n'
-                '    return session.query(LearningMemory).filter(LearningMemory.id == memory_id, LearningMemory.organization_id == current_user.organization_id).first()\\n',
+                '@router.get("/api/learning_memory/{memory_id}")\n'
+                'async def get_memory(memory_id: int, current_user=Depends(get_current_user), session=Depends(get_session)):\n'
+                '    return session.query(LearningMemory).filter(LearningMemory.id == memory_id, LearningMemory.organization_id == current_user.organization_id).first()\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
@@ -512,10 +512,10 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "routes.py").write_text(
-                '@router.get("/api/learning_memory/{memory_id}")\\n'
-                'async def get_memory(memory_id: int, current_user=Depends(get_current_user), session=Depends(get_session)):\\n'
-                '    assert_school_access(current_user)\\n'
-                '    return session.get(LearningMemory, memory_id)\\n',
+                '@router.get("/api/learning_memory/{memory_id}")\n'
+                'async def get_memory(memory_id: int, current_user=Depends(get_current_user), session=Depends(get_session)):\n'
+                '    assert_school_access(current_user)\n'
+                '    return session.get(LearningMemory, memory_id)\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
@@ -527,9 +527,9 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "routes.py").write_text(
-                '@router.get("/api/learning_memory/{memory_id}")\\n'
-                'async def get_memory(memory_id: int, current_user=Depends(get_current_user), session=Depends(get_session)):\\n'
-                '    return session.query(LearningMemory).filter(LearningMemory.id == memory_id, LearningMemory.user_id == current_user.id).first()\\n',
+                '@router.get("/api/learning_memory/{memory_id}")\n'
+                'async def get_memory(memory_id: int, current_user=Depends(get_current_user), session=Depends(get_session)):\n'
+                '    return session.query(LearningMemory).filter(LearningMemory.id == memory_id, LearningMemory.user_id == current_user.id).first()\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
@@ -541,9 +541,9 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "routes.py").write_text(
-                '@router.get("/schools/{school_id}/students/{student_id}")\\n'
-                'async def get_student(student_id: int, session=Depends(get_session)):\\n'
-                '    return session.get(Student, student_id)\\n',
+                '@router.get("/schools/{school_id}/students/{student_id}")\n'
+                'async def get_student(student_id: int, session=Depends(get_session)):\n'
+                '    return session.get(Student, student_id)\n',
                 encoding="utf-8",
             )
             findings = scan_repository(root)
