@@ -215,13 +215,63 @@ function buildFunctionSummaries(sourceFile) {
   };
   collect(sourceFile);
   const unique = declarations.filter(node => nameCounts.get(node.name.text) === 1 && node.parameters.length <= 8);
+  const uniqueByName = new Map(unique.map(declaration => [declaration.name.text, declaration]));
+  const callGraph = new Map();
+
+  for (const declaration of unique) {
+    const nodes = [];
+    walkScope(declaration, declaration, node => nodes.push(node));
+    const calls = new Set();
+    for (const node of nodes) {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) &&
+          uniqueByName.has(node.expression.text)) {
+        calls.add(node.expression.text);
+      }
+    }
+    callGraph.set(declaration.name.text, calls);
+  }
+
+  // Exclude direct and mutual recursion, plus wrappers that depend on a
+  // recursive summary. This keeps bounded summaries from inventing a
+  // parameter-to-return path through an unresolved recursive call graph.
+  const unsupportedNames = new Set();
+  const visited = new Set();
+  const active = [];
+  const visit = name => {
+    const cycleStart = active.indexOf(name);
+    if (cycleStart >= 0) {
+      for (const member of active.slice(cycleStart)) unsupportedNames.add(member);
+      return;
+    }
+    if (visited.has(name)) return;
+    active.push(name);
+    for (const target of callGraph.get(name) ?? []) visit(target);
+    active.pop();
+    visited.add(name);
+  };
+  for (const name of callGraph.keys()) visit(name);
+
+  let propagated = true;
+  while (propagated) {
+    propagated = false;
+    for (const [name, calls] of callGraph) {
+      if (!unsupportedNames.has(name) && [...calls].some(target => unsupportedNames.has(target))) {
+        unsupportedNames.add(name);
+        propagated = true;
+      }
+    }
+  }
+
+  const supported = unique.filter(declaration => !unsupportedNames.has(declaration.name.text));
   const summaries = new Map();
-  for (const declaration of unique) summaries.set(declaration.name.text, { declaration, returnParameters: new Set() });
+  for (const declaration of supported) {
+    summaries.set(declaration.name.text, { declaration, returnParameters: new Set() });
+  }
 
   let changed = true, rounds = 0;
   while (changed && rounds < 8) {
     changed = false; rounds += 1;
-    for (const declaration of unique) {
+    for (const declaration of supported) {
       const summary = summaries.get(declaration.name.text);
       const nodes = [];
       walkScope(declaration, declaration, node => nodes.push(node));
@@ -236,9 +286,10 @@ function buildFunctionSummaries(sourceFile) {
       }
     }
   }
-  summaries.ambiguousNames = new Set([...nameCounts.entries()]
-    .filter(([, count]) => count > 1)
-    .map(([name]) => name));
+  summaries.ambiguousNames = new Set([
+    ...[...nameCounts.entries()].filter(([, count]) => count > 1).map(([name]) => name),
+    ...unsupportedNames,
+  ]);
   return summaries;
 }
 
