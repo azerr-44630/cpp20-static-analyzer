@@ -28,7 +28,7 @@ class SafeHTTPResponse:
 
     @property
     def text(self) -> str:
-        content_type = self.headers.get("Content-Type", "")
+        content_type = self.headers.get("content-type", "")
         charset = "utf-8"
         for part in content_type.split(";")[1:]:
             key, _, value = part.strip().partition("=")
