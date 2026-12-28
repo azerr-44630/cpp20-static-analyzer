@@ -166,15 +166,15 @@ def safe_http_get(
                 },
             )
             response = connection.getresponse()
-            headers = {key: value for key, value in response.getheaders()}
-            if response.status in {301, 302, 303, 307, 308} and headers.get("Location"):
+            headers = {key.lower(): value for key, value in response.getheaders()}
+            if response.status in {301, 302, 303, 307, 308} and headers.get("location"):
                 if redirect_index >= max_redirects:
                     raise SafeHTTPError("Too many redirects")
-                next_url = urljoin(current, headers["Location"])
+                next_url = urljoin(current, headers["location"])
                 connection.close()
                 current = next_url
                 continue
-            length = headers.get("Content-Length")
+            length = headers.get("content-length")
             if length:
                 try:
                     content_length = int(length)
