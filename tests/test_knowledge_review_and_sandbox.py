@@ -97,7 +97,7 @@ class KnowledgeReviewAndSandboxTests(unittest.TestCase):
     def test_successful_parse_is_not_a_clean_security_verdict(self):
         result = UniversalCodeEngine().analyze_code("x = 1", "python")
         self.assertEqual(result[0]["status"], "INFO")
-        self.assertIn("not a security", result[0]["details"])
+        self.assertIn("CLEAN hökmü deyil", result[0]["details"])
 
     def test_cyber_defense_non_match_is_not_security_clearance(self):
         result = CyberDefenseEngine().inspect_payload("ordinary text")
