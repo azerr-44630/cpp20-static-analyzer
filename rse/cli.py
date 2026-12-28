@@ -8,14 +8,17 @@ from .audit import AuditLogger
 from .scanner import scan_repository
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Read-only Rahat Security Engine repository scan")
     parser.add_argument("repository", type=Path, help="explicit local repository directory to inspect")
     parser.add_argument("--json", action="store_true", help="emit findings as JSON")
     parser.add_argument("--audit-log", type=Path, help="optional local JSONL audit log path")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
-    findings = scan_repository(args.repository)
+    try:
+        findings = scan_repository(args.repository)
+    except (OSError, ValueError) as exc:
+        parser.error(f"cannot scan repository: {exc}")
     if args.audit_log:
         AuditLogger(args.audit_log).log(
             "repository_scan_completed",
