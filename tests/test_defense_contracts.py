@@ -128,6 +128,33 @@ class DefenseContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate evidence_id"):
             ObserveOnlyPolicy().evaluate_batch(batch, (duplicate, duplicate))
 
+    def test_batch_enforces_serialized_size_limit(self):
+        long_value = "x" * 128
+        large_events = tuple(
+            SecurityEvent(
+                event_id=f"evt-{index}",
+                observed_at=NOW,
+                received_at=NOW,
+                source=long_value,
+                tenant_ref=long_value,
+                asset_ref=long_value,
+                action=long_value,
+                outcome="o" * 64,
+                route_template="r" * 256,
+            )
+            for index in range(500)
+        )
+        with self.assertRaisesRegex(ValueError, "serialized bytes"):
+            EventBatch("batch-bytes", NOW, large_events)
+
+    def test_evidence_collection_is_bounded(self):
+        many = tuple(
+            Evidence(f"ev-{index}", "evt-001", "signal", "proxy", "summary", NOW)
+            for index in range(501)
+        )
+        with self.assertRaisesRegex(ValueError, "exceeds 500 items"):
+            ObserveOnlyPolicy().evaluate(event(), many)
+
     def test_batch_enforces_event_count_limit(self):
         events = tuple(
             SecurityEvent(
