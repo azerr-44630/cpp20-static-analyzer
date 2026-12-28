@@ -1,25 +1,27 @@
+"""Conservative syntax triage; parsing success is not a security verdict."""
 import ast
+
 
 class UniversalCodeEngine:
     def __init__(self, db_path="agent_memory.db"):
         self.db_path = db_path
 
     def analyze_code(self, code_str: str, lang: str = "python"):
-        """Daxil olan mətni/kodu təhlil edir. Əgər kod deyilsə, xəta vermir."""
-        results = []
-        
-        # Əgər daxil olan giriş sadə təbii dil cümləsidirsə (kod göstəriciləri yoxdursa)
-        code_indicators = ["def ", "import ", "class ", "=", "(", ")", ":", "return ", "sys.", "os."]
-        if not any(indicator in code_str for indicator in code_indicators):
-            return [{"status": "CLEAN", "details": "Giriş təbii mətndir, kod təhlili atlanıldı."}]
-
+        if not isinstance(code_str, str) or len(code_str) > 1_000_000:
+            return [{"status": "REVIEW", "details": "Giriş etibarsızdır və ya ölçü həddini aşır."}]
+        if lang.lower() not in {"python", "py"}:
+            return [{"status": "REVIEW", "details": "Bu mühərrik yalnız Python sintaksisini yoxlayır."}]
+        indicators = ("def ", "import ", "class ", "=", "(", ")", ":", "return ", "sys.", "os.")
+        if not any(marker in code_str for marker in indicators):
+            return [{"status": "INFO", "details": "Giriş kod kimi təsnif edilmədi; təhlükəsiz olduğu təsdiqlənmir."}]
         try:
-            parsed_ast = ast.parse(code_str)
-            results.append({"status": "CLEAN", "details": "AST Sintaksis analizi uğurludur."})
-        except SyntaxError:
-            # Təbii dildə yazılan sualların bloklanmaması üçün Sintaksis xətasını risk saymırıq
-            results.append({"status": "CLEAN", "details": "Təbii dil mətni (Kod sintaksisi deyil)."})
-        except Exception as e:
-            results.append({"status": "WARNING", "details": f"Analiz xətası: {e}"})
-
-        return results
+            ast.parse(code_str)
+        except SyntaxError as exc:
+            return [{
+                "status": "REVIEW",
+                "details": f"Python sintaksisi parse olunmadı (sətir {exc.lineno or 0}); təhlükəsiz nəticə çıxarmaq mümkün deyil.",
+            }]
+        return [{
+            "status": "INFO",
+            "details": "Python AST parse olundu; bu mərhələ təhlükəsizlik analizi və ya CLEAN hökmü deyil.",
+        }]

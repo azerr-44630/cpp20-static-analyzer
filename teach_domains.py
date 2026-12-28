@@ -1,30 +1,20 @@
-import sqlite3
+"""Seed curated domain facts as unreviewed proposals; never auto-trust them."""
+from brain.knowledge_engine import KnowledgeEngine
 
-def seed_data():
-    conn = sqlite3.connect("agent_memory.db")
-    cursor = conn.cursor()
 
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS facts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            category TEXT,
-            topic TEXT,
-            content TEXT
-        )
-    """)
-
+def seed_data(db_path="agent_memory.db"):
+    engine = KnowledgeEngine(db_path)
     facts = [
-        ("DOMAIN_INFO", "azercell", "Azercell Telecom MMC - Azərbaycanda fəaliyyət göstərən birinci mobil operator şirkətidir (GSM, 3G, 4G, 5G xidmətləri təmin edir)."),
-        ("DOMAIN_INFO", "azercell.com", "azercell.com domen ünvanı Azercell şirkətinin rəsmi veb portalıdır, abunəçi xidmətləri və tarif məlumatlarını ehtiva edir."),
-        ("NETWORK_INFO", "dns", "Domain Name System (DNS) - Domen adlarını IP ünvanlarına çevirən şəbəkə xidmətidir.")
+        ("DOMAIN_INFO", "azercell", "Azercell Telecom MMC - Azərbaycanda fəaliyyət göstərən mobil operator şirkətidir."),
+        ("DOMAIN_INFO", "azercell.com", "azercell.com domen ünvanı Azercell şirkətinin rəsmi veb portalıdır."),
+        ("NETWORK_INFO", "dns", "Domain Name System (DNS) domen adlarını IP ünvanlarına çevirən şəbəkə xidmətidir."),
     ]
+    ids = [
+        engine.add_fact(category, topic, content, fact_type="TEACH")
+        for category, topic, content in facts
+    ]
+    return ids
 
-    for cat, top, cont in facts:
-        cursor.execute("INSERT INTO facts (category, topic, content) VALUES (?, ?, ?)", (cat, top, cont))
 
-    conn.commit()
-    conn.close()
-    print("[+] Yeni domen və şəbəkə faktları 'agent_memory.db' bazasına əlavə olundu.")
-
-if __name__ == '__main__':
-    seed_data()
+if __name__ == "__main__":
+    print(f"{len(seed_data())} fakt yoxlama gözləyən təklif kimi saxlanıldı.")

@@ -1,26 +1,28 @@
+"""Heuristic payload review signals; this is not a blocking firewall."""
 import re
+
 
 class CyberDefenseEngine:
     def __init__(self):
-        # Təhlükəli pattern-lər və injection siyahısı
-        self.blocked_patterns = [
-            r"(\bDROP\b|\bDELETE\b|\bINSERT\b).*\bFROM\b", # Basic SQLi
-            r"<script.*?>.*?</script>",                   # XSS
-            r"(\bexec\b|\beval\b|\bsystem\b)\s*\(",        # Command Injection
-            r"\.\./\.\./",                                 # Path Traversal
-            r"(\bunion\b.*\bselect\b)"                    # SQLi Union
+        self.review_patterns = [
+            r"(\bDROP\b|\bDELETE\b|\bINSERT\b).*\bFROM\b",
+            r"<script.*?>.*?</script>",
+            r"(\bexec\b|\beval\b|\bsystem\b)\s*\(",
+            r"\.\./\.\./",
+            r"(\bunion\b.*\bselect\b)",
         ]
 
     def inspect_payload(self, raw_input: str):
-        """Gələn sorğunu kiber-təhlükələrə qarşı skan edir."""
-        for pattern in self.blocked_patterns:
-            if re.search(pattern, raw_input, re.IGNORECASE):
+        if not isinstance(raw_input, str):
+            return {"status": "REVIEW_REQUIRED", "reason": "Payload is not text; manual validation is required."}
+        for pattern in self.review_patterns:
+            if re.search(pattern, raw_input, re.IGNORECASE | re.DOTALL):
                 return {
-                    "status": "BLOCKED",
-                    "reason": f"Təhlükəli pattern aşkar edildi: {pattern}"
+                    "status": "REVIEW_REQUIRED",
+                    "reason": "A heuristic suspicious pattern matched; this is not proof of an attack.",
+                    "matched_rule": pattern,
                 }
-        
         return {
-            "status": "CLEAN",
-            "reason": "Payload təhlükəsizdir."
+            "status": "NO_PATTERN_MATCH",
+            "reason": "No configured heuristic matched; this is not a security clearance.",
         }
