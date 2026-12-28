@@ -18,7 +18,8 @@ class V7InferenceEngine:
         inferences = []
         for issue in issues:
             issue_type = issue.get("type", "unknown")
-            connected = {step["to"] for step in self.kg.traverse_graph(issue_type, max_depth=2)}
+            knowledge_key = {"raw_new_array": "raw_pointer_array", "raw_new": "manual_memory_management"}.get(issue_type, issue_type)
+            connected = {step["to"] for step in self.kg.traverse_graph(knowledge_key, max_depth=2)}
             inferences.append({
                 "location": f"{issue.get('file', '<unknown>')}:{issue.get('line', 0)}",
                 "rule_id": "RSE-CONTEXT-REVIEW",
