@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+from html.parser import HTMLParser
 import json
 import math
 import operator
@@ -10,9 +11,74 @@ import platform
 import re
 from urllib.parse import quote
 
-from bs4 import BeautifulSoup
 
 from core.safe_http import SafeHTTPError, safe_http_get
+
+
+class _VisibleTextParser(HTMLParser):
+    HIDDEN = {"script", "style", "nav", "footer", "header", "form", "svg"}
+    BLOCK = {"p", "div", "section", "article", "br", "li", "h1", "h2", "h3"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.hidden_depth = 0
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.HIDDEN:
+            self.hidden_depth += 1
+        elif self.hidden_depth == 0 and tag in self.BLOCK:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in self.HIDDEN and self.hidden_depth:
+            self.hidden_depth -= 1
+        elif self.hidden_depth == 0 and tag in self.BLOCK:
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if self.hidden_depth == 0:
+            self.parts.append(data)
+
+    def text(self):
+        return " ".join("".join(self.parts).split())
+
+
+class _BingResultParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.results = []
+        self.current = None
+        self.active_field = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "li" and "b_algo" in attrs.get("class", "").split():
+            self.current = {"title": "", "url": "", "snippet": ""}
+            self.active_field = None
+            return
+        if self.current is None:
+            return
+        if tag == "h2":
+            self.active_field = "title"
+        elif tag == "p":
+            self.active_field = "snippet"
+        elif tag == "a" and self.active_field == "title":
+            self.current["url"] = attrs.get("href", "")
+
+    def handle_data(self, data):
+        if self.current is not None and self.active_field:
+            self.current[self.active_field] += data
+
+    def handle_endtag(self, tag):
+        if tag == "h2" and self.active_field == "title":
+            self.active_field = None
+        elif tag == "p" and self.active_field == "snippet":
+            self.active_field = None
+        elif tag == "li" and self.current is not None:
+            self.results.append({key: value.strip() for key, value in self.current.items()})
+            self.current = None
+            self.active_field = None
 
 
 class ToolManager:
@@ -197,17 +263,15 @@ class ToolManager:
             )
             if response.status_code != 200:
                 return f"Axtarış xətası (Status kodu: {response.status_code})"
-            soup = BeautifulSoup(response.text, "html.parser")
-            results = soup.find_all("li", class_="b_algo", limit=max(1, min(limit, 10)))
+            parser = _BingResultParser()
+            parser.feed(response.text)
+            results = parser.results[:max(1, min(limit, 10))]
             output = [f"### Canlı internet axtarış nəticələri ('{query}'):"] 
             for index, result in enumerate(results, 1):
-                title_tag = result.find("h2")
-                link_tag = title_tag.find("a") if title_tag else None
-                title = title_tag.get_text(" ", strip=True) if title_tag else "Başlıq yoxdur"
-                link = link_tag.get("href", "") if link_tag else ""
-                snippet_tag = result.find("p")
-                snippet = snippet_tag.get_text(" ", strip=True) if snippet_tag else ""
-                output.append(f"{index}. **{title}** {snippet} Keçid: {link}")
+                output.append(
+                    f"{index}. **{result['title'] or 'Başlıq yoxdur'}** "
+                    f"{result['snippet']} Keçid: {result['url']}"
+                )
             return "\n".join(output) if results else f"'{query}' üzrə açıq məlumat tapılmadı."
         except (SafeHTTPError, OSError) as exc:
             return f"Axtarış sorğusu rədd edildi və ya uğursuz oldu: {exc}"
@@ -218,12 +282,9 @@ class ToolManager:
             response = safe_http_get(url, max_bytes=1_000_000)
             if response.status_code != 200:
                 return f"Sayta qoşulmaq mümkün olmadı. Status kodu: {response.status_code}"
-            soup = BeautifulSoup(response.text, "html.parser")
-            for tag in soup(["script", "style", "nav", "footer", "header", "form", "svg"]):
-                tag.extract()
-            main_content = soup.find("main") or soup.find("body")
-            text = main_content.get_text(separator=" ", strip=True) if main_content else soup.get_text(separator=" ", strip=True)
-            clean_text = " ".join(text.split())
+            parser = _VisibleTextParser()
+            parser.feed(response.text)
+            clean_text = parser.text()
             return f"### '{response.url}' səhifəsinin məzmunu:\n\n{clean_text[:1500]}{'...' if len(clean_text) > 1500 else ''}"
         except (SafeHTTPError, ValueError, OSError) as exc:
             return f"Sayt sorğusu təhlükəsizlik səbəbi ilə rədd edildi və ya uğursuz oldu: {exc}"
