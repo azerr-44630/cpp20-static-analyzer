@@ -246,11 +246,14 @@ class MicroLLM:
         self.is_trained = False
         try:
             self._reject_symlink_path()
-            if self.model_file.is_symlink() or not self.model_file.is_file():
+            if self.model_file.is_symlink() or not self.model_file.exists():
                 return
-            if self.model_file.stat().st_size > MAX_MODEL_BYTES:
-                return
-            with self.model_file.open("r", encoding="utf-8") as handle:
+            flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(self.model_file, flags)
+            with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
+                metadata = os.fstat(handle.fileno())
+                if not os.path.isfile(self.model_file) or metadata.st_size > MAX_MODEL_BYTES:
+                    return
                 data = json.load(handle)
             word2idx, idx2word, vocab_size, weights, provenance = self._validate_model(data)
             self.tokenizer.word2idx = word2idx
