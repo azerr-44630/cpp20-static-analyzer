@@ -1,7 +1,7 @@
 # G10 — Deterministic event and observe-only policy core
 
-**Status:** Partial implementation; initial core merged in PR #32; bounded batch/replay slice is under review in PR #33.  
-**Version:** Event schema `1.0`; policy `1.0`.
+**Status:** Partial implementation. PR #32 added event/evidence/decision contracts and deterministic observe-only policy; PR #33 added bounded batches and replay evaluation; PR #34 proposes hash-linked audit envelopes.  
+**Version:** Event schema `1.0`; policy `1.0`; audit envelope `1.0`.
 
 ## Implemented contract
 
@@ -14,6 +14,13 @@
 - `ObserveOnlyPolicy` sorts evidence identifiers and produces a stable decision identifier for replay.
 - The policy always returns `mode=observe_only` and `action=none`. Evidence may require human review; it can never authorize a response.
 
+## Audit-chain proposal
+
+- `AuditEnvelope` binds a normalized event, its bounded evidence, and its observe-only decision into a canonical SHA-256 hash record.
+- Each envelope includes a sequence number and the preceding record hash. Verification checks sequence continuity, linkage, content hashes, and optionally a separately trusted expected head hash.
+- This is tamper-evidence, not tamper-proof storage. An unkeyed hash chain can be fully recomputed by an attacker who can rewrite the entire log. A trusted head hash must be anchored outside the writable log (for example, in a separately controlled system) to detect full-history replacement.
+- No signing key, remote anchor service, immutable storage, or key rotation mechanism is implemented in this slice.
+
 ## Explicitly not implemented
 
 - No telemetry collector, network listener, SIEM/WAF/CDN/firewall integration, queue, database, or persistence layer.
@@ -23,7 +30,7 @@
 
 ## Next G10 work
 
-1. Define a versioned audit envelope and tamper-evidence strategy.
-2. Add property/fuzz tests for malformed inputs, timestamp skew, oversized payloads, duplicate/reordered events, and secret redaction.
-3. Add replay fixtures that cover clock skew, late arrival, duplicate submissions across batches, and partial evidence.
+1. Add property/fuzz tests for malformed inputs, timestamp skew, oversized payloads, duplicate/reordered events, and secret redaction.
+2. Define an externally anchored audit-head storage contract and recovery procedure.
+3. Add replay fixtures for late arrival, duplicate submissions across batches, and partial evidence.
 4. Review the contract against the threat model before marking G10 complete.
