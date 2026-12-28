@@ -1,34 +1,60 @@
-import urllib.request
-import urllib.parse
+"""Bounded public web lookup routed through the pinned safe HTTP client."""
+from __future__ import annotations
+
 import re
+from html.parser import HTMLParser
+from urllib.parse import quote
+
+from core.safe_http import SafeHTTPError, safe_http_get
+
+
+class _ResultTextParser(HTMLParser):
+    HIDDEN = {"script", "style", "svg", "form"}
+    BLOCK = {"p", "div", "li", "h1", "h2", "h3", "br"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.hidden_depth = 0
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.HIDDEN:
+            self.hidden_depth += 1
+        elif self.hidden_depth == 0 and tag in self.BLOCK:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in self.HIDDEN and self.hidden_depth:
+            self.hidden_depth -= 1
+        elif self.hidden_depth == 0 and tag in self.BLOCK:
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if self.hidden_depth == 0:
+            self.parts.append(data)
+
+    def text(self):
+        return re.sub(r"\s+", " ", " ".join("".join(self.parts).split())).strip()
+
 
 class OnlineEngine:
-    def __init__(self):
-        self.headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
-
     def fetch_web_data(self, query: str):
-        """İnternetdən məlumat çəkir və artıq boşluqları/HTML qalıqlarını təmizləyir."""
+        if not isinstance(query, str) or not query.strip() or len(query) > 1000:
+            return "[WEB ERROR] Axtarış sorğusu boş və ya çox uzundur."
         try:
-            url = f"https://html.duckduckgo.com/html/?q={urllib.parse.quote(query)}"
-            req = urllib.request.Request(url, headers=self.headers)
-            with urllib.request.urlopen(req, timeout=5) as response:
-                html = response.read().decode('utf-8')
-                
-                # 1. HTML teqlərini silirik
-                clean_text = re.sub(r'<[^<]+?>', ' ', html)
-                
-                # 2. Bütün ardıcıl boşluqları, \n, \r, \t simvollarını tək boşluqla əvəz edirik
-                clean_text = re.sub(r'\s+', ' ', clean_text).strip()
-                
-                # 3. Lazımsız interfeys sözlərini filtrələyirik
-                ignore_words = ["Submit", "Images not loading", "DuckDuckGo", "error-lite"]
-                for word in ignore_words:
-                    clean_text = clean_text.replace(word, "")
-                
-                # 4. Yenidən boşluqları təmizləyirik
-                clean_text = re.sub(r'\s+', ' ', clean_text).strip()
-                
-                # Nəticədən ilk 300 simvolluq səliqəli xülasə qaytarırıq
-                return clean_text[:300] + "..." if len(clean_text) > 300 else clean_text
-        except Exception as e:
-            return f"[WEB ERROR] İnternetdən məlumat çəkilə bilmədi: {e}"
+            url = f"https://html.duckduckgo.com/html/?q={quote(query)}"
+            response = safe_http_get(
+                url, timeout=5, max_bytes=1_000_000,
+                allowed_hosts={"html.duckduckgo.com"},
+            )
+            if response.status_code != 200:
+                return f"[WEB ERROR] Axtarış xidməti HTTP {response.status_code} qaytardı."
+            parser = _ResultTextParser()
+            parser.feed(response.text)
+            clean_text = parser.text()
+            for word in ("Submit", "Images not loading", "DuckDuckGo", "error-lite"):
+                clean_text = clean_text.replace(word, "")
+            clean_text = re.sub(r"\s+", " ", clean_text).strip()
+            return clean_text[:300] + "..." if len(clean_text) > 300 else clean_text
+        except (SafeHTTPError, OSError, ValueError) as exc:
+            return f"[WEB ERROR] Təhlükəsiz web sorğusu rədd edildi və ya uğursuz oldu: {exc}"
