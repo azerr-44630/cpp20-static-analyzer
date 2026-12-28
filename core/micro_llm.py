@@ -5,7 +5,6 @@ This is an experimental n-gram/transition model, not a transformer or general LL
 from __future__ import annotations
 
 import json
-import copy
 import math
 import os
 import random
