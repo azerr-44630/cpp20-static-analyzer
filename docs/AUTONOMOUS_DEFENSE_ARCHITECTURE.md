@@ -2,7 +2,7 @@
 
 **Status:** Architecture baseline; no production integration is enabled.
 **Scope:** Defensive detection and response design for systems the owner explicitly authorizes.
-**Privacy:** This repository and its materials are not to be published or shared publicly as part of this work.
+**Publication and reuse:** The owner intentionally keeps the repository publicly visible. Public visibility is not permission to reuse the code; no open-source license is intended. A proprietary/All Rights Reserved license is to be added and legally reviewed.
 
 ## 1. Product boundary
 

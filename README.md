@@ -2,7 +2,11 @@
 
 RSE is a read-only, evidence-driven security analysis foundation intended for defensive review of Rahat Öyrən source code.
 
-See [the implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) for delivery gates and the next execution sequence. The [frontend analysis design](docs/FRONTEND_ANALYSIS_DESIGN.md) documents the planned React/TypeScript parser and review rules.
+See [the implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) for delivery gates and the next execution sequence. The [frontend analysis design](docs/FRONTEND_ANALYSIS_DESIGN.md) documents the React/TypeScript parser and review rules.
+
+## License and reuse
+
+The repository is publicly visible for inspection, but public visibility is not a grant of permission to reuse the software. No open-source license is granted by this repository. Unless the copyright holder gives prior written permission, copying, modifying, redistributing, sublicensing, or commercial use of the project code is not authorized. GitHub's platform terms still apply to platform functionality such as displaying and forking public repositories. A dedicated proprietary license should be added after legal review. The existing `LICENSE_AGREEMENT.txt` is an acceptable-use notice, not a software copyright license.
 
 ## Safety model
 

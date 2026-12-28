@@ -1,0 +1,100 @@
+import unittest
+from datetime import datetime, timezone
+
+from rse.defense import (
+    DecisionMode,
+    Evidence,
+    ObserveOnlyPolicy,
+    PermittedAction,
+    SecurityEvent,
+)
+
+
+NOW = datetime(2026, 12, 28, 12, 0, tzinfo=timezone.utc)
+
+
+def event():
+    return SecurityEvent(
+        event_id="evt-001",
+        observed_at=NOW,
+        received_at=NOW,
+        source="app-log",
+        tenant_ref="tenant-hash-01",
+        asset_ref="service-api",
+        action="login_attempt",
+        outcome="denied",
+        route_template="/v1/login",
+    )
+
+
+class DefenseContractTests(unittest.TestCase):
+    def test_event_contract_is_versioned_and_serializable(self):
+        payload = event().to_dict()
+        self.assertEqual(payload["schema_version"], "1.0")
+        self.assertEqual(payload["event_id"], "evt-001")
+        self.assertEqual(payload["observed_at"], NOW.isoformat())
+
+    def test_rejects_naive_timestamps_and_unbounded_identifiers(self):
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
+            SecurityEvent(
+                event_id="evt-1",
+                observed_at=datetime(2026, 12, 28),
+                received_at=NOW,
+                source="app",
+                tenant_ref="tenant-1",
+                asset_ref="api",
+                action="login",
+                outcome="denied",
+            )
+        with self.assertRaisesRegex(ValueError, "opaque identifier"):
+            SecurityEvent(
+                event_id="../secret",
+                observed_at=NOW,
+                received_at=NOW,
+                source="app",
+                tenant_ref="tenant-1",
+                asset_ref="api",
+                action="login",
+                outcome="denied",
+            )
+
+    def test_policy_is_deterministic_and_always_observe_only(self):
+        policy = ObserveOnlyPolicy()
+        evidence = (
+            Evidence("ev-2", "evt-001", "rate_signal", "proxy", "rate elevated", NOW),
+            Evidence("ev-1", "evt-001", "auth_signal", "auth", "failures observed", NOW),
+        )
+        first = policy.evaluate(event(), evidence)
+        second = policy.evaluate(event(), tuple(reversed(evidence)))
+        self.assertEqual(first.to_dict(), second.to_dict())
+        self.assertEqual(first.mode, DecisionMode.OBSERVE_ONLY)
+        self.assertEqual(first.action, PermittedAction.NONE)
+        self.assertTrue(first.requires_human_review)
+        self.assertEqual(first.evidence_ids, ("ev-1", "ev-2"))
+
+    def test_missing_evidence_stays_observe_only_without_escalation(self):
+        decision = ObserveOnlyPolicy().evaluate(event())
+        self.assertEqual(decision.mode, DecisionMode.OBSERVE_ONLY)
+        self.assertEqual(decision.action, PermittedAction.NONE)
+        self.assertFalse(decision.requires_human_review)
+        self.assertEqual(decision.reason_codes, ("NO_EVIDENCE",))
+
+    def test_rejects_evidence_for_another_event_and_duplicate_ids(self):
+        policy = ObserveOnlyPolicy()
+        wrong = Evidence("ev-1", "evt-other", "signal", "proxy", "summary", NOW)
+        with self.assertRaisesRegex(ValueError, "evaluated event"):
+            policy.evaluate(event(), (wrong,))
+        duplicate = Evidence("ev-1", "evt-001", "signal", "proxy", "summary", NOW)
+        with self.assertRaisesRegex(ValueError, "duplicate evidence_id"):
+            policy.evaluate(event(), (duplicate, duplicate))
+
+    def test_evidence_serialization_redacts_secret_like_content(self):
+        item = Evidence(
+            "ev-3", "evt-001", "log_signal", "app-log",
+            "authorization: Bearer abc.def.ghi", NOW,
+        )
+        self.assertNotIn("abc.def.ghi", item.to_dict()["summary"])
+
+
+if __name__ == "__main__":
+    unittest.main()
