@@ -1,48 +1,46 @@
+"""Rule proposal and evaluation. Unreviewed teaching input is never activated."""
 import re
+
 from brain.memory_manager import MemoryManager
+
 
 class LearningEngine:
     def __init__(self, memory_manager: MemoryManager):
         self.mm = memory_manager
 
     def process_teach_input(self, text: str):
-        """Təbii dildə verilən təlimatdan (TEACH) qayda çıxarır."""
-        text_lower = text.lower()
-        
-        # Pattern Extraction: "X istifadə etmək / təhlükəli / riskli"
-        match = re.search(r'([\w\(\)\._]+)\s+(istifadə etmək|təhlükəli|riskli|qadağandır)', text_lower)
-        if match:
-            target_symbol = match.group(1).strip()
-            risk_cat = "CODE_EXECUTION_RISK" if "eval" in target_symbol or "exec" in target_symbol else "SECURITY_WARNING"
-            
-            # Confidence Engine & Conflict Resolution
-            success = self.mm.add_rule(
-                trigger_pattern=target_symbol,
-                risk_category=risk_cat,
-                confidence=0.95,
-                source="HUMAN_TEACH"
-            )
-            
-            if success:
-                return {
-                    "status": "LEARNED",
-                    "rule": f"RULE: '{target_symbol}' -> {risk_cat}",
-                    "confidence": 0.95
-                }
-
-        return {"status": "NO_RULE_EXTRACTED", "details": "Qayda şablonu aşkar edilmədi."}
+        """Extract a candidate rule and queue it for explicit human review."""
+        if not isinstance(text, str) or len(text) > 10_000:
+            return {"status": "REJECTED_INPUT", "details": "Təlim mətni düzgün deyil və ya çox uzundur."}
+        match = re.search(
+            r"([\w\(\)\._]{1,120})\s+(istifadə etmək|təhlükəli|riskli|qadağandır)",
+            text.lower(),
+        )
+        if not match:
+            return {"status": "NO_RULE_EXTRACTED", "details": "Qayda şablonu aşkar edilmədi."}
+        symbol = match.group(1).strip()
+        category = "CODE_EXECUTION_RISK" if "eval" in symbol or "exec" in symbol else "SECURITY_WARNING"
+        self.mm.add_rule(
+            trigger_pattern=symbol,
+            risk_category=category,
+            source="HUMAN_PROPOSED",
+        )
+        return {
+            "status": "PENDING_REVIEW",
+            "rule": f"RULE: '{symbol}' -> {category}",
+            "details": "Qayda təklif kimi saxlanıldı; yoxlanmadan aktiv analizdə istifadə edilməyəcək.",
+        }
 
     def evaluate_code_against_rules(self, code_snippet: str):
-        """Öyrənilmiş qaydaları Universal Code Engine üçün aktivləşdirir."""
-        rules = self.mm.get_rules()
-        detected_risks = []
-
-        for trigger, risk_cat, confidence in rules:
+        if not isinstance(code_snippet, str):
+            return []
+        detected = []
+        for trigger, category, reviewer in self.mm.get_rules():
             if trigger in code_snippet.lower():
-                detected_risks.append({
+                detected.append({
                     "pattern": trigger,
-                    "risk_category": risk_cat,
-                    "confidence": confidence
+                    "risk_category": category,
+                    "review_status": "APPROVED",
+                    "reviewed_by": reviewer,
                 })
-
-        return detected_risks
+        return detected
