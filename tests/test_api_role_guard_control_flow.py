@@ -52,12 +52,12 @@ class RoleGuardControlFlowTests(unittest.TestCase):
 
     def test_nested_unrelated_exception_does_not_count_as_role_denial(self):
         source = (
-            '@router.delete("/schools/{school_id}/teachers/{teacher_id}")\\n'
-            'async def delete_teacher(teacher_id: int, current_user=Depends(get_current_user)):\\n'
-            '    if current_user.role != "teacher":\\n'
-            '        if not record_exists(teacher_id):\\n'
-            '            raise HTTPException(status_code=404)\\n'
-            '    return delete_record(teacher_id)\\n'
+            '@router.delete("/schools/{school_id}/teachers/{teacher_id}")\n'
+            'async def delete_teacher(teacher_id: int, current_user=Depends(get_current_user)):\n'
+            '    if current_user.role != "teacher":\n'
+            '        if not record_exists(teacher_id):\n'
+            '            raise HTTPException(status_code=404)\n'
+            '    return delete_record(teacher_id)\n'
         )
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
