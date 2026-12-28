@@ -25,7 +25,7 @@ RSE is not currently a live network IDS/SIEM/WAF controller. Production telemetr
 | G9.2 | Knowledge integrity and sandbox verdicts | Foundational controls merged | PR #28: approved-fact retrieval, no destructive fact reset, honest review-only sandbox outcomes |
 | G9.3 | Model poisoning and prompt privacy | Foundational controls merged | PR #29: reviewed model training, model schema/provenance checks, no implicit external search |
 | G9.4 | Frontend scan scope and target validation | Foundational controls merged | PR #30: root symlink checks, strict UTF-8, resource limits, IP/domain validation |
-| G10 | Deterministic event + policy core | Initial slice implemented on feature branch; review/CI pending | Versioned event/evidence/decision contracts; deterministic observe-only policy; no response actions |
+| G10 | Deterministic event + policy core | Partial; PR #32 merged, PR #33 pending | Versioned event/evidence/decision contracts, bounded batch/replay, deterministic observe-only policy; no response actions |
 | G11 | Behavioral anomaly detection | Not started | Shadow mode, robust baselines, labelled evaluation and false-positive budgets |
 | G12 | Human review + feedback workflow | Partial foundation | Learning/fact review provenance exists; centralized triage, reviewer roles and reversible feedback workflow remain open |
 | G13 | Reversible response simulation | Not started | Current sandbox is a text-only simulator, not an isolated execution environment or response adapter; TTL, idempotency, rollback and kill switch remain open |
