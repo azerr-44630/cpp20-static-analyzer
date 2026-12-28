@@ -1,27 +1,36 @@
 # RSE Implementation Roadmap
 
 **Project:** Rahat Security Engine (RSE)  
-**Operating mode:** Read-only, evidence-first analysis with synthetic fixtures  
+**Operating mode:** Defensive, evidence-first engineering; read-only by default  
 **Last verified against GitHub:** 2026-12-28
 
 ## Mission
 
-Build a defensive analyzer tailored to Rahat Öyrən's security model. RSE identifies review-worthy weaknesses without executing target code, reading production data, probing networks, modifying the target application, or deploying changes.
+Evolve RSE from a source-code security analyzer into a modular defensive security platform that can detect suspicious behavior, understand operational context, explain decisions, coordinate with humans, and eventually perform narrowly scoped reversible responses. The platform must remain safe and predictable when uncertain or compromised.
+
+RSE is not currently a live network IDS/SIEM/WAF controller. Production telemetry and write-capable integrations are not enabled. Work remains within this repository; do not modify `azerr-44630/rahat-oyren` in this workstream.
 
 ## Delivery status
 
 | Gate | Scope | Status | Evidence / boundary |
 |---|---|---|---|
 | G0 | Repository safety foundation | Complete | Explicit roots, bounded reads, symlink controls, audit redaction |
-| G1–G4 | Python AST, API authorization, tenant ownership, authentication lifecycle | Implemented, heuristic | Python/API/AUTH rules; findings require human validation |
-| G5 | React/TypeScript AST and bounded taint | Implemented, bounded | TypeScript compiler API; documented same-file and sanitizer limits |
+| G1–G4 | Python AST, API authorization, tenant ownership, authentication lifecycle | Implemented, heuristic | Findings require human validation |
+| G5 | React/TypeScript AST and bounded taint | Implemented, bounded | Same-file and sanitizer limits documented |
 | G6 | Reporting and regression | Initial contract complete | Stable JSON; baseline/diff and rule metadata remain open |
-| G7 | C++20 syntax AST | In progress | Tree-sitter C++ parser integrated on feature branch; semantic/type analysis is not implemented |
-| G8 | Controlled target integration | Approval-gated | No Rahat Öyrən application access or production data in this workstream |
+| G7 | C++20 syntax AST | Implemented on main | Tree-sitter parser, bounded reads and regression tests; not semantic/type analysis |
+| G8 | Autonomous defense architecture | Design baseline added | See `AUTONOMOUS_DEFENSE_ARCHITECTURE.md`; no runtime controls |
+| G9 | Existing agent/learning safety audit | Initial blockers documented | See `EXISTING_AGENT_SAFETY_AUDIT.md`; modules not trusted for production decisions |
+| G10 | Deterministic event + policy core | Not started | Observe-only; typed contracts and explainable policy |
+| G11 | Behavioral anomaly detection | Not started | Shadow mode, robust baselines, labelled evaluation |
+| G12 | Human review + feedback | Not started | Provenance, reviewer identity, reversible labels |
+| G13 | Reversible response simulation | Not started | Simulated adapters, TTL, idempotency, rollback and kill switch |
+| G14 | Read-only integrations and scale | Not started | WAF/CDN/firewall/SIEM/app log adapters; load and failure testing |
+| G15 | Approved limited live response | Blocked by design gates | Human authorization and least privilege required |
 
 ## C++ analyzer scope and limitations
 
-The legacy CppASTAnalyzer used line-oriented regular expressions and was not an AST analyzer. It is being replaced with Tree-sitter C++ syntax-tree traversal. The parser identifies selected new expressions and calls to risky C allocation/string APIs while ignoring comments and string literals.
+The legacy CppASTAnalyzer used line-oriented regular expressions and was not an AST analyzer. It has been replaced with Tree-sitter C++ syntax-tree traversal. The parser identifies selected `new` expressions and calls to risky C allocation/string APIs while ignoring comments and string literals.
 
 This is syntax analysis, not compiler semantic analysis:
 - It does not prove a buffer overflow, ownership leak, use-after-free, or exploitability.
@@ -31,19 +40,34 @@ This is syntax analysis, not compiler semantic analysis:
 - No inspected source is imported, executed, compiled, or modified.
 - Automatic fixes remain disabled.
 
-## Immediate sequence
+## Immediate execution sequence
 
-1. Establish parser-backed positive/negative C++ fixtures and keep them in CI.
-2. Validate the pinned Tree-sitter runtime and C++ grammar versions on Python 3.12 CI.
-3. Expand syntax rules for pointer ownership, unsafe casts, integer/buffer boundaries, and lifetime-sensitive constructs only with reproducible fixtures.
-4. Add optional compiler diagnostics as a separate, explicitly sandboxed validation stage; do not equate syntax parsing with compilation or type safety.
-5. Review report-only SAST/dependency artifacts before enforcing baselines.
-6. Define report baseline/diff semantics after finding behavior is stable.
+1. Complete the safety audit of existing agent, learning, memory, AutoFixer, and integration modules. Resolve confidence inflation, success-by-default, destructive migrations, stale analyzer APIs, and uncalibrated risk scores.
+2. Define typed, versioned event, finding, evidence, decision, and audit schemas.
+3. Implement deterministic observe-only policy evaluation and redaction with replayable synthetic fixtures.
+4. Build robust route/tenant/time-aware baselines and evaluate in shadow mode against benign and labelled malicious data.
+5. Add human triage, reviewed feedback, provenance, and reversible learning.
+6. Build simulated response adapters with explicit scope, TTL, idempotency, rollback, blast-radius limits, and a global kill switch.
+7. Add read-only integrations and load/failure tests.
+8. Consider live response only after every prior gate passes and the owner explicitly authorizes it.
 
-## Non-negotiable boundaries
+## Non-negotiable safety boundaries
 
+- Keep this repository private; do not publish, mirror, or share its contents.
 - Work only in this RSE repository and dedicated feature branches.
-- Never modify azerr-44630/rahat-oyren from this workflow.
-- No production systems, credentials, student records, network scans, exploitation, arbitrary command execution, auto-fixes, or deployment.
-- Findings are review signals unless independent validation establishes otherwise.
-- Merge only after all relevant CI checks pass and the project owner approves.
+- Never modify `azerr-44630/rahat-oyren` from this workflow.
+- No production systems, credentials, student records, network scans, exploitation, arbitrary command execution, automatic source fixes, or deployment.
+- Telemetry ingestion must be explicitly authorized and privacy-minimized.
+- Detectors produce evidence, not actions. A deterministic safety governor must control all actions.
+- Default to observe-only; fail closed to observe-only if policy, audit, health, or response verification fails.
+- High-impact actions require human approval; account disablement and broad blocks must never be driven by anomaly scores alone.
+- Findings and anomaly scores are review signals unless independently validated.
+- Confidence cannot increase merely because an example or recommendation was repeated.
+- Migrations must preserve data; no automatic destructive schema resets.
+- Merge only after relevant CI checks pass and the project owner approves.
+
+## Definition of done
+
+No gate is complete based on a demo or a green unit-test run alone. Each gate needs reproducible tests, threat-model review, documented limitations, measured false-positive/false-negative behavior where applicable, failure-mode evidence, auditability, privacy checks, and operator instructions.
+
+The 70–80% automation target is a later operational metric, not an initial design assumption. Automation percentage must never override safety, precision, or recoverability.
