@@ -1,39 +1,20 @@
-import sqlite3
-from datetime import datetime
+"""Add DPAPI reference facts without deleting or resetting existing knowledge."""
+from brain.knowledge_engine import KnowledgeEngine
 
-def train_agent_dpapi():
-    conn = sqlite3.connect("agent_memory.db")
-    cursor = conn.cursor()
 
-    # Köhnə uyğunsuz cədvəli silib yenidən düzgün struktursa yaradırıq
-    cursor.execute("DROP TABLE IF EXISTS facts")
-    
-    cursor.execute("""
-        CREATE TABLE facts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            category TEXT,
-            topic TEXT,
-            content TEXT,
-            confidence REAL,
-            created_at TEXT
-        )
-    """)
-
-    dpapi_knowledge = [
-        ("CPP_SECURITY", "DPAPI_DECRYPT", "CryptUnprotectData funksiyası Windows altında istifadəçi sessiyasına bağlı şifrələnmiş verilənləri deşifrə etmək üçün istifadə olunur."),
-        ("CPP_MEMORY", "LOCAL_FREE", "Windows API tərəfindən CryptUnprotectData vasitəsilə ayrılmış DATA_BLOB.pbData yaddaşı LocalFree() funksiyası ilə azad edilməlidir."),
-        ("CPP_STRUCTURE", "DATA_BLOB", "DATA_BLOB obyekti cbData (ölçü) və pbData (bayt göstəricisi) sahələrindən ibarət Windows şifrələmə strukturudur.")
+def train_agent_dpapi(db_path="agent_memory.db"):
+    engine = KnowledgeEngine(db_path)
+    facts = [
+        ("CPP_SECURITY", "DPAPI_DECRYPT", "CryptUnprotectData Windows istifadəçi sessiyasına bağlı şifrələnmiş verilənləri deşifrə etmək üçün istifadə olunur."),
+        ("CPP_MEMORY", "LOCAL_FREE", "CryptUnprotectData tərəfindən ayrılmış DATA_BLOB.pbData yaddaşı LocalFree() ilə azad edilməlidir."),
+        ("CPP_STRUCTURE", "DATA_BLOB", "DATA_BLOB cbData (ölçü) və pbData (bayt göstəricisi) sahələrindən ibarətdir."),
     ]
+    ids = [
+        engine.add_fact(category, topic, content, fact_type="TEACH")
+        for category, topic, content in facts
+    ]
+    return ids
 
-    for category, topic, content in dpapi_knowledge:
-        cursor.execute("""
-            INSERT INTO facts (category, topic, content, confidence, created_at)
-            VALUES (?, ?, ?, ?, ?)
-        """, (category, topic, content, 1.0, str(datetime.now())))
-
-    conn.commit()
-    conn.close()
-    print("✅ Cədvəl yeniləndi. DPAPI və C++ yaddaş idarəetmə bilikləri 'agent_memory.db' bazasına uğurla yazıldı!")
 
 if __name__ == "__main__":
-    train_agent_dpapi()
+    print(f"{len(train_agent_dpapi())} DPAPI faktı yoxlama gözləyən təklif kimi saxlanıldı.")
