@@ -25,7 +25,7 @@ RSE is not currently a live network IDS/SIEM/WAF controller. Production telemetr
 | G9.2 | Knowledge integrity and sandbox verdicts | Foundational controls merged | PR #28: approved-fact retrieval, no destructive fact reset, honest review-only sandbox outcomes |
 | G9.3 | Model poisoning and prompt privacy | Foundational controls merged | PR #29: reviewed model training, model schema/provenance checks, no implicit external search |
 | G9.4 | Frontend scan scope and target validation | Foundational controls merged | PR #30: root symlink checks, strict UTF-8, resource limits, IP/domain validation |
-| G10 | Deterministic event + policy core | Not started | Observe-only; typed contracts and explainable policy |
+| G10 | Deterministic event + policy core | Initial slice implemented on feature branch; review/CI pending | Versioned event/evidence/decision contracts; deterministic observe-only policy; no response actions |
 | G11 | Behavioral anomaly detection | Not started | Shadow mode, robust baselines, labelled evaluation and false-positive budgets |
 | G12 | Human review + feedback workflow | Partial foundation | Learning/fact review provenance exists; centralized triage, reviewer roles and reversible feedback workflow remain open |
 | G13 | Reversible response simulation | Not started | Current sandbox is a text-only simulator, not an isolated execution environment or response adapter; TTL, idempotency, rollback and kill switch remain open |
@@ -57,7 +57,7 @@ This is syntax analysis, not compiler semantic analysis:
 
 ## Non-negotiable safety boundaries
 
-- The owner has stated that this repository must not be shared. **The GitHub API currently reports the repository visibility as `public`; it is not private yet.** The owner must change visibility in GitHub Settings. Do not treat a private-intent statement or a PR description as an actual privacy control.
+- The owner intentionally keeps this repository public for visibility while reserving reuse rights. Public visibility does not itself grant an open-source license. No open-source license is granted; add a reviewed proprietary/All Rights Reserved license before accepting outside reuse requests.
 - Work only in this RSE repository and dedicated feature branches.
 - Never modify `azerr-44630/rahat-oyren` from this workflow.
 - No production systems, credentials, student records, network scans, exploitation, arbitrary command execution, automatic source fixes, or deployment.
