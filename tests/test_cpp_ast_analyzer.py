@@ -45,5 +45,7 @@ class CppAstAnalyzerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); target=root/"target.cpp"; target.write_text("void f(){gets(x);}",encoding="utf-8")
             (root/"linked.cpp").symlink_to(target)
-            self.assertEqual(CppASTAnalyzer().analyze_directory(root),[])
+            findings = CppASTAnalyzer().analyze_directory(root)
+            self.assertEqual([item["type"] for item in findings], ["unsafe_gets"])
+            self.assertEqual({Path(item["file"]).name for item in findings}, {"target.cpp"})
 if __name__=="__main__": unittest.main()
