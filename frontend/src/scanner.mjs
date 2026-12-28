@@ -3,6 +3,9 @@ import path from "node:path";
 import ts from "typescript";
 
 const MAX_FILE_BYTES = 1024 * 1024;
+const MAX_FILES = 5000;
+const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
+const MAX_DEPTH = 32;
 const ALLOWED = new Set([".ts", ".tsx", ".js", ".jsx"]);
 const EXCLUDED = new Set(["node_modules", ".git", "dist", "build", "coverage", ".next"]);
 
@@ -28,7 +31,7 @@ function readSource(root, candidate) {
       if (total > MAX_FILE_BYTES) return null;
       chunks.push(Buffer.from(buffer.subarray(0, count)));
     }
-    return Buffer.concat(chunks).toString("utf8");
+    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
   } catch {
     return null;
   } finally {
@@ -36,7 +39,11 @@ function readSource(root, candidate) {
   }
 }
 
-function walk(root, current = root, output = []) {
+function walk(root, current = root, output = [], depth = 0) {
+  if (depth > MAX_DEPTH) {
+    output.depthLimitReached = true;
+    return output;
+  }
   let entries;
   try {
     entries = fs.readdirSync(current, { withFileTypes: true });
@@ -44,17 +51,40 @@ function walk(root, current = root, output = []) {
     return output;
   }
   for (const entry of entries) {
+    if (output.fileLimitReached) return output;
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) {
       if (!EXCLUDED.has(entry.name) && !entry.name.startsWith(".")) {
-        walk(root, path.join(current, entry.name), output);
+        walk(root, path.join(current, entry.name), output, depth + 1);
       }
       continue;
     }
     if (!entry.isFile() || !ALLOWED.has(path.extname(entry.name))) continue;
+    if (output.length >= MAX_FILES) {
+      output.fileLimitReached = true;
+      return output;
+    }
     output.push(path.join(current, entry.name));
   }
   return output;
+}
+
+function resolveSafeRoot(targetRoot) {
+  const absolute = path.resolve(targetRoot);
+  const parsed = path.parse(absolute);
+  let current = parsed.root;
+  const parts = absolute.slice(parsed.root.length).split(path.sep).filter(Boolean);
+  for (const part of parts) {
+    current = path.join(current, part);
+    const metadata = fs.lstatSync(current);
+    if (metadata.isSymbolicLink()) {
+      throw new Error("Target root and its parent path must not contain symlinks.");
+    }
+  }
+  if (!fs.statSync(absolute).isDirectory()) {
+    throw new Error("Target root must be a directory.");
+  }
+  return fs.realpathSync(absolute);
 }
 
 const sensitiveName = /(?:access[_-]?token|refresh[_-]?token|auth(?:entication)?[_-]?token|jwt|password|passwd|secret|api[_-]?key|authorization)/i;
@@ -373,6 +403,9 @@ function analyzeTaintedFlows(sourceFile, add) {
 }
 
 export function analyzeSource(source, fileName = "source.tsx") {
+  if (typeof source !== "string" || Buffer.byteLength(source, "utf8") > MAX_FILE_BYTES) {
+    return { findings: [], skipped: true, reason: "size-limit" };
+  }
   const scriptKind = /\.tsx$/i.test(fileName) ? ts.ScriptKind.TSX
     : /\.jsx$/i.test(fileName) ? ts.ScriptKind.JSX
     : /\.js$/i.test(fileName) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
@@ -455,21 +488,32 @@ export function analyzeSource(source, fileName = "source.tsx") {
 }
 
 export function scanDirectory(targetRoot) {
-  const root = fs.realpathSync(targetRoot);
+  const root = resolveSafeRoot(targetRoot);
+  const files = walk(root);
   const findings = [];
   const skipped = [];
-  for (const file of walk(root)) {
+  let totalBytes = 0;
+  for (const file of files) {
     const source = readSource(root, file);
+    const relative = path.relative(root, file);
     if (source === null) {
-      skipped.push({ file: path.relative(root, file), reason: "unreadable-or-out-of-scope" });
+      skipped.push({ file: relative, reason: "unreadable-or-out-of-scope" });
       continue;
     }
-    const result = analyzeSource(source, path.relative(root, file));
+    const byteLength = Buffer.byteLength(source, "utf8");
+    if (totalBytes + byteLength > MAX_TOTAL_BYTES) {
+      skipped.push({ file: relative, reason: "aggregate-size-limit" });
+      break;
+    }
+    totalBytes += byteLength;
+    const result = analyzeSource(source, relative);
     if (result.skipped) {
-      skipped.push({ file: path.relative(root, file), reason: result.reason });
+      skipped.push({ file: relative, reason: result.reason });
       continue;
     }
     findings.push(...result.findings);
   }
+  if (files.fileLimitReached) skipped.push({ file: "*", reason: "file-count-limit" });
+  if (files.depthLimitReached) skipped.push({ file: "*", reason: "directory-depth-limit" });
   return { engine: "RSE-frontend", findings, skipped };
 }

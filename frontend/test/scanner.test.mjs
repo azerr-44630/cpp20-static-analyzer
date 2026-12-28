@@ -254,3 +254,54 @@ test("does not infer return-taint through mutual recursion or wrappers that depe
   const result = analyzeSource(source, "mutual-recursion.ts");
   assert.deepEqual(result.findings.map(x => x.rule_id), ["RSE-FE-003"]);
 });
+
+
+test("rejects a symlink as the scan root", () => {
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), "rse-fe-target-"));
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "rse-fe-parent-"));
+  const link = path.join(parent, "linked-root");
+  try {
+    fs.symlinkSync(target, link, "dir");
+    assert.throws(() => scanDirectory(link));
+  } catch (error) {
+    if (error.code !== "EPERM" && error.code !== "EACCES" && error.code !== "ENOTSUP") throw error;
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+    fs.rmSync(target, { recursive: true, force: true });
+  }
+});
+
+test("skips source files that are not valid UTF-8", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rse-fe-"));
+  try {
+    fs.writeFileSync(path.join(root, "invalid.ts"), Buffer.from([0xff, 0xfe, 0xfd]));
+    const report = scanDirectory(root);
+    assert.deepEqual(report.findings, []);
+    assert.deepEqual(report.skipped, [{ file: "invalid.ts", reason: "unreadable-or-out-of-scope" }]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("bounds direct source analysis input size", () => {
+  const result = analyzeSource(" ".repeat(1024 * 1024 + 1), "large.ts");
+  assert.equal(result.skipped, true);
+  assert.equal(result.reason, "size-limit");
+});
+
+test("bounds recursive directory traversal depth", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rse-fe-"));
+  try {
+    let nested = root;
+    for (let index = 0; index < 35; index += 1) {
+      nested = path.join(nested, "d");
+      fs.mkdirSync(nested);
+    }
+    fs.writeFileSync(path.join(nested, "deep.ts"), "const value = 1;");
+    const report = scanDirectory(root);
+    assert.ok(report.skipped.some(item => item.reason === "directory-depth-limit"));
+    assert.deepEqual(report.findings, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
