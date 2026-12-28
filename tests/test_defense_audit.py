@@ -64,7 +64,7 @@ class AuditChainTests(unittest.TestCase):
         event = make_event()
         wrong = Evidence("ev-x", "evt-other", "signal", "proxy", "summary", NOW)
         decision = ObserveOnlyPolicy().evaluate(event)
-        with self.assertRaisesRegex(ValueError, "reference the envelope event"):
+        with self.assertRaisesRegex(ValueError, "outside the evaluation scope"):
             AuditEnvelope.create(1, GENESIS_HASH, event, (wrong,), decision)
 
     def test_rejects_invalid_sequence_and_hash(self):
@@ -76,7 +76,15 @@ class AuditChainTests(unittest.TestCase):
             AuditEnvelope.create(1, "not-a-hash", event, (), decision)
 
     def test_verifier_is_bounded(self):
-        self.assertFalse(verify_audit_chain(iter(() for _ in range(10001))))
+        visited = []
+
+        def unbounded_records():
+            for index in range(10001):
+                visited.append(index)
+                yield None
+
+        self.assertFalse(verify_audit_chain(unbounded_records()))
+        self.assertEqual(len(visited), 10001)
 
 
 if __name__ == "__main__":
