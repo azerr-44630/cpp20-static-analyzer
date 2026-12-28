@@ -64,6 +64,14 @@ class AuditEnvelope:
         expected_ids = tuple(sorted(item.evidence_id for item in normalized))
         if self.decision.evidence_ids != expected_ids:
             raise ValueError("decision evidence IDs do not match audit evidence")
+        expected_review = bool(expected_ids)
+        expected_reasons = (
+            ("EVIDENCE_REQUIRES_HUMAN_REVIEW",)
+            if expected_review
+            else ("NO_EVIDENCE",)
+        )
+        if self.decision.requires_human_review != expected_review or self.decision.reason_codes != expected_reasons:
+            raise ValueError("decision review state does not match audit evidence")
         object.__setattr__(self, "evidence", tuple(sorted(normalized, key=lambda item: item.evidence_id)))
 
     @classmethod
@@ -75,6 +83,10 @@ class AuditEnvelope:
         evidence: Iterable[Evidence],
         decision: PolicyDecision,
     ) -> "AuditEnvelope":
+        if not isinstance(event, SecurityEvent):
+            raise ValueError("event must be a SecurityEvent")
+        if not isinstance(decision, PolicyDecision):
+            raise ValueError("decision must be a PolicyDecision")
         items = _bounded_evidence(evidence, {event.event_id})
         provisional = cls(
             sequence=sequence,
