@@ -7,6 +7,8 @@ transactional write safeguards exist.
 
 from __future__ import annotations
 
+import re
+import sqlite3
 from pathlib import Path
 
 from skills.cpp_analyzer.ast_engine import CppASTAnalyzer
@@ -46,10 +48,8 @@ class AutoFixer:
 
             original = lines[line_number - 1]
             # Preview only: this deliberately remains a narrow legacy heuristic.
-            import re
-
             match = re.search(
-                r"(\\w+)\\s*\\*\\s*(\\w+)\\s*=\\s*new\\s+(\\w+)\\s*\\[\\s*(.*?)\\s*\\]",
+                r"(\w+)\s*\*\s*(\w+)\s*=\s*new\s+(\w+)\s*\[\s*(.*?)\s*\]",
                 original,
             )
             if not match:
@@ -58,7 +58,7 @@ class AutoFixer:
             _, variable_name, element_type, size_expression = match.groups()
             replacement = (
                 f"    std::vector<{element_type}> {variable_name}"
-                f"({size_expression}); // Proposed only; requires review\\n"
+                f"({size_expression}); // Proposed only; requires review\n"
             )
             print(
                 f"  [DRY-RUN] {file_path}:{line_number}: "
@@ -90,16 +90,14 @@ class AutoFixer:
 def apply_auto_fix(directory: str = ".", dry_run: bool = True) -> None:
     fixer = AutoFixer(dry_run=dry_run)
     fixer.run_fixes(directory)
-    print("\\n[!] Yalnız təklif rejimi: heç bir mənbə faylı dəyişdirilmir.")
+    print("\n[!] Yalnız təklif rejimi: heç bir mənbə faylı dəyişdirilmir.")
 
 
 def show_fix_history(db_path: str = DB_NAME) -> None:
     # Read-only compatibility shim. Do not create a missing database.
-    import sqlite3
-
     path = Path(db_path)
     if not path.is_file():
-        print("\\n[FIX EXPERIENCE HISTORY]\\n  [!] Tarixçə bazası mövcud deyil.")
+        print("\n[FIX EXPERIENCE HISTORY]\n  [!] Tarixçə bazası mövcud deyil.")
         return
 
     uri = f"file:{path.resolve().as_posix()}?mode=ro"
@@ -110,10 +108,10 @@ def show_fix_history(db_path: str = DB_NAME) -> None:
                 "FROM fix_experience ORDER BY id"
             ).fetchall()
     except sqlite3.Error as exc:
-        print(f"\\n[FIX EXPERIENCE HISTORY] Oxumaq mümkün olmadı: {exc}")
+        print(f"\n[FIX EXPERIENCE HISTORY] Oxumaq mümkün olmadı: {exc}")
         return
 
-    print("\\n[FIX EXPERIENCE HISTORY]")
+    print("\n[FIX EXPERIENCE HISTORY]")
     if not rows:
         print("  [!] Tarixçə boşdur.")
         return
