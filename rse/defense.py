@@ -7,12 +7,17 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Iterable
+from itertools import islice
 
 from rse.audit import redact
 
 
 _SCHEMA_VERSION = "1.0"
 _POLICY_VERSION = "1.0"
+_MAX_BATCH_EVENTS = 500
+_MAX_BATCH_BYTES = 256 * 1024
+_MAX_EVIDENCE_ITEMS = 500
+_MAX_EVIDENCE_BYTES = 256 * 1024
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 
 
@@ -39,6 +44,27 @@ class DecisionMode(StrEnum):
 
 class PermittedAction(StrEnum):
     NONE = "none"
+
+
+def _bounded_evidence(
+    evidence: Iterable[Evidence], allowed_event_ids: set[str]
+) -> tuple[Evidence, ...]:
+    items = tuple(islice(evidence, _MAX_EVIDENCE_ITEMS + 1))
+    if len(items) > _MAX_EVIDENCE_ITEMS:
+        raise ValueError(f"evidence exceeds {_MAX_EVIDENCE_ITEMS} items")
+    if any(not isinstance(item, Evidence) for item in items):
+        raise ValueError("evidence collection may contain only Evidence values")
+    if any(item.event_id not in allowed_event_ids for item in items):
+        raise ValueError("evidence references an event outside the evaluation scope")
+    payload = json.dumps(
+        [item.to_dict() for item in items],
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    if len(payload) > _MAX_EVIDENCE_BYTES:
+        raise ValueError(f"evidence exceeds {_MAX_EVIDENCE_BYTES} serialized bytes")
+    return items
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +109,45 @@ class SecurityEvent:
             "route_template": self.route_template,
         }
         return redact(payload)
+
+
+@dataclass(frozen=True, slots=True)
+class EventBatch:
+    """Bounded replayable batch; duplicate IDs are rejected within this batch."""
+
+    batch_id: str
+    created_at: datetime
+    events: tuple[SecurityEvent, ...]
+    schema_version: str = _SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        _identifier(self.batch_id, "batch_id")
+        _aware(self.created_at, "created_at")
+        _text(self.schema_version, "schema_version", 16)
+        normalized = tuple(self.events)
+        if not normalized:
+            raise ValueError("event batch must not be empty")
+        if len(normalized) > _MAX_BATCH_EVENTS:
+            raise ValueError(f"event batch exceeds {_MAX_BATCH_EVENTS} events")
+        if any(not isinstance(item, SecurityEvent) for item in normalized):
+            raise ValueError("event batch may contain only SecurityEvent values")
+        event_ids = [item.event_id for item in normalized]
+        if len(event_ids) != len(set(event_ids)):
+            raise ValueError("duplicate event_id values are not allowed in a batch")
+        object.__setattr__(self, "events", normalized)
+        if len(self.to_json().encode("utf-8")) > _MAX_BATCH_BYTES:
+            raise ValueError(f"event batch exceeds {_MAX_BATCH_BYTES} serialized bytes")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": self.schema_version,
+            "batch_id": self.batch_id,
+            "created_at": self.created_at.isoformat(),
+            "events": [item.to_dict() for item in self.events],
+        }
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,10 +211,23 @@ class PolicyDecision:
 class ObserveOnlyPolicy:
     """Deterministic safety gate. This version can never authorize a response."""
 
+    def evaluate_batch(
+        self, batch: EventBatch, evidence: Iterable[Evidence] = ()
+    ) -> tuple[PolicyDecision, ...]:
+        event_ids = {item.event_id for item in batch.events}
+        items = _bounded_evidence(evidence, event_ids)
+        evidence_ids = [item.evidence_id for item in items]
+        if len(evidence_ids) != len(set(evidence_ids)):
+            raise ValueError("duplicate evidence_id values are not allowed in a batch")
+        grouped: dict[str, list[Evidence]] = {event_id: [] for event_id in event_ids}
+        for item in items:
+            grouped[item.event_id].append(item)
+        return tuple(self.evaluate(event, grouped[event.event_id]) for event in batch.events)
+
     def evaluate(
         self, event: SecurityEvent, evidence: Iterable[Evidence] = ()
     ) -> PolicyDecision:
-        items = tuple(evidence)
+        items = _bounded_evidence(evidence, {event.event_id})
         ids = [item.evidence_id for item in items]
         if len(ids) != len(set(ids)):
             raise ValueError("duplicate evidence_id values are not allowed")
