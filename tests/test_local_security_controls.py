@@ -57,6 +57,26 @@ class LocalSecurityControlsTests(unittest.TestCase):
             self.assertIn("[REDACTED]", serialized)
             self.assertEqual(log_path.stat().st_mode & 0o777, 0o600)
 
+
+    def test_legacy_online_engine_uses_pinned_public_http_adapter(self):
+        from brain.online_engine import OnlineEngine
+        class Response:
+            status_code = 200
+            text = "<html><script>ignore()</script><p>Safe result text</p></html>"
+        with patch("brain.online_engine.safe_http_get", return_value=Response()) as fetch:
+            result = OnlineEngine().fetch_web_data("C++ security")
+        self.assertIn("Safe result text", result)
+        fetch.assert_called_once()
+        self.assertEqual(fetch.call_args.kwargs["allowed_hosts"], {"html.duckduckgo.com"})
+        self.assertEqual(fetch.call_args.kwargs["max_bytes"], 1_000_000)
+
+    def test_legacy_online_engine_rejects_oversized_queries_without_network(self):
+        from brain.online_engine import OnlineEngine
+        with patch("brain.online_engine.safe_http_get") as fetch:
+            result = OnlineEngine().fetch_web_data("x" * 1001)
+        self.assertIn("çox uzundur", result)
+        fetch.assert_not_called()
+
     def test_audit_log_rejects_symlink_target(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
