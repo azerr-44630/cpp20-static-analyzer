@@ -177,11 +177,11 @@ def safe_http_get(
             length = headers.get("Content-Length")
             if length:
                 try:
-                    if int(length) > max_bytes:
-                        raise SafeHTTPError("Response exceeds the configured size limit")
+                    content_length = int(length)
                 except ValueError as exc:
-                    if str(exc) == "Response exceeds the configured size limit":
-                        raise
+                    raise SafeHTTPError("Server returned an invalid Content-Length header") from exc
+                if content_length < 0 or content_length > max_bytes:
+                    raise SafeHTTPError("Response exceeds the configured size limit")
             body = response.read(max_bytes + 1)
             if len(body) > max_bytes:
                 raise SafeHTTPError("Response exceeds the configured size limit")
