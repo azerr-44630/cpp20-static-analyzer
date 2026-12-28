@@ -39,20 +39,20 @@ class AuditEnvelope:
     def __post_init__(self) -> None:
         if isinstance(self.sequence, bool) or not isinstance(self.sequence, int) or self.sequence < 1:
             raise ValueError("sequence must be a positive integer")
-        if not _HASH_PATTERN.fullmatch(self.previous_hash):
+        if not isinstance(self.previous_hash, str) or not _HASH_PATTERN.fullmatch(self.previous_hash):
             raise ValueError("previous_hash must be a lowercase SHA-256 hex digest")
-        if not _HASH_PATTERN.fullmatch(self.record_hash):
+        if not isinstance(self.record_hash, str) or not _HASH_PATTERN.fullmatch(self.record_hash):
             raise ValueError("record_hash must be a lowercase SHA-256 hex digest")
         if self.schema_version != AUDIT_SCHEMA_VERSION:
             raise ValueError("unsupported audit schema version")
         if not isinstance(self.event, SecurityEvent) or not isinstance(self.decision, PolicyDecision):
             raise ValueError("audit envelope requires a SecurityEvent and PolicyDecision")
         _aware(self.event.received_at, "event.received_at")
-        normalized = tuple(self.evidence)
-        if any(not isinstance(item, Evidence) for item in normalized):
-            raise ValueError("audit evidence must contain only Evidence values")
+        normalized = tuple(islice(self.evidence, 501))
         if len(normalized) > 500:
             raise ValueError("audit envelope exceeds 500 evidence items")
+        if any(not isinstance(item, Evidence) for item in normalized):
+            raise ValueError("audit evidence must contain only Evidence values")
         if len({item.evidence_id for item in normalized}) != len(normalized):
             raise ValueError("audit envelope contains duplicate evidence IDs")
         if any(item.event_id != self.event.event_id for item in normalized):
@@ -113,7 +113,7 @@ def verify_audit_chain(
     records: Iterable[AuditEnvelope], expected_last_hash: str | None = None
 ) -> bool:
     """Verify sequence, linkage, and content hashes; optionally compare a trusted anchor."""
-    if expected_last_hash is not None and not _HASH_PATTERN.fullmatch(expected_last_hash):
+    if expected_last_hash is not None and (not isinstance(expected_last_hash, str) or not _HASH_PATTERN.fullmatch(expected_last_hash)):
         return False
     items = tuple(islice(records, _MAX_CHAIN_RECORDS + 1))
     if len(items) > _MAX_CHAIN_RECORDS:
