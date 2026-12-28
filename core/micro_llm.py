@@ -10,6 +10,7 @@ import math
 import os
 import random
 import tempfile
+import time
 from pathlib import Path
 
 
@@ -60,6 +61,7 @@ class MicroLLM:
     def __init__(self, model_file="data/micro_llm_weights.json"):
         self.tokenizer = SimpleTokenizer()
         self.weights = {}
+        self.training_provenance = []
         self.model_file = Path(model_file)
         self.is_trained = False
         self.load_model()
@@ -69,6 +71,8 @@ class MicroLLM:
             raise PermissionError("Training requires an identified human reviewer.")
         if not isinstance(source_ref, str) or not source_ref.strip():
             raise PermissionError("Training requires a source/evidence reference.")
+        if len(reviewed_by) > 120 or len(source_ref) > 512:
+            raise ValueError("Reviewer or source reference exceeds its length limit.")
         if not isinstance(corpus_text, str) or not corpus_text.strip():
             return "Təlim üçün mətn boşdur."
         if len(corpus_text.encode("utf-8")) > MAX_CORPUS_BYTES:
@@ -81,6 +85,7 @@ class MicroLLM:
         previous_tokenizer, previous_weights, previous_trained = (
             self.tokenizer, self.weights, self.is_trained
         )
+        previous_provenance = list(self.training_provenance)
         candidate_tokenizer = SimpleTokenizer()
         candidate_tokenizer.word2idx = dict(previous_tokenizer.word2idx)
         candidate_tokenizer.idx2word = dict(previous_tokenizer.idx2word)
@@ -110,11 +115,17 @@ class MicroLLM:
                     if len(self.weights) > MAX_CONTEXTS:
                         raise ValueError("Model context count exceeds its safety limit.")
             self.is_trained = bool(self.weights)
+            self.training_provenance.append({
+                "reviewed_by": reviewed_by.strip(),
+                "source_ref": source_ref.strip(),
+                "reviewed_at": time.time(),
+            })
             self.save_model()
         except Exception:
             self.tokenizer, self.weights, self.is_trained = (
                 previous_tokenizer, previous_weights, previous_trained
             )
+            self.training_provenance = previous_provenance
             raise
         return (
             f"Yoxlanmış korpus təlim edildi; reviewer={reviewed_by.strip()}, "
@@ -123,12 +134,13 @@ class MicroLLM:
 
     @staticmethod
     def _validate_model(data):
-        if not isinstance(data, dict) or set(data) != {"word2idx", "idx2word", "vocab_size", "weights"}:
+        if not isinstance(data, dict) or set(data) != {"word2idx", "idx2word", "vocab_size", "weights", "training_provenance"}:
             raise ValueError("Invalid model document shape")
         word2idx = data["word2idx"]
         idx2word_raw = data["idx2word"]
         vocab_size = data["vocab_size"]
         weights = data["weights"]
+        provenance = data["training_provenance"]
         if not isinstance(word2idx, dict) or not isinstance(idx2word_raw, dict):
             raise ValueError("Invalid vocabulary")
         if not isinstance(vocab_size, int) or not 4 <= vocab_size <= MAX_VOCAB_SIZE:
@@ -153,6 +165,18 @@ class MicroLLM:
                 raise ValueError("Inconsistent token mapping")
         if any(word2idx.get(token) != index for token, index in SPECIAL_TOKENS.items()):
             raise ValueError("Special tokens are missing or altered")
+        if not isinstance(provenance, list) or not 1 <= len(provenance) <= 100:
+            raise ValueError("Model has no reviewed training provenance")
+        for record in provenance:
+            if not isinstance(record, dict) or set(record) != {"reviewed_by", "source_ref", "reviewed_at"}:
+                raise ValueError("Invalid training provenance record")
+            if not isinstance(record["reviewed_by"], str) or not record["reviewed_by"].strip() or len(record["reviewed_by"]) > 120:
+                raise ValueError("Invalid training reviewer")
+            if not isinstance(record["source_ref"], str) or not record["source_ref"].strip() or len(record["source_ref"]) > 512:
+                raise ValueError("Invalid training source reference")
+            timestamp = record["reviewed_at"]
+            if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool) or not math.isfinite(timestamp):
+                raise ValueError("Invalid training review timestamp")
         if not isinstance(weights, dict) or len(weights) > MAX_CONTEXTS:
             raise ValueError("Invalid model weights")
         total_entries = 0
@@ -176,7 +200,7 @@ class MicroLLM:
                     raise ValueError("Transition count outside bounds")
         if total_entries > MAX_WEIGHT_ENTRIES:
             raise ValueError("Model contains too many transition entries")
-        return word2idx, idx2word, vocab_size, weights
+        return word2idx, idx2word, vocab_size, weights, provenance
 
     def _reject_symlink_path(self):
         current = self.model_file
@@ -195,6 +219,7 @@ class MicroLLM:
             "idx2word": {str(key): value for key, value in self.tokenizer.idx2word.items()},
             "vocab_size": self.tokenizer.vocab_size,
             "weights": self.weights,
+            "training_provenance": self.training_provenance,
         }
         # Validate before writing and use an atomic, owner-only replacement.
         self._validate_model(data)
@@ -216,6 +241,7 @@ class MicroLLM:
     def load_model(self):
         self.tokenizer = SimpleTokenizer()
         self.weights = {}
+        self.training_provenance = []
         self.is_trained = False
         try:
             self._reject_symlink_path()
@@ -225,16 +251,18 @@ class MicroLLM:
                 return
             with self.model_file.open("r", encoding="utf-8") as handle:
                 data = json.load(handle)
-            word2idx, idx2word, vocab_size, weights = self._validate_model(data)
+            word2idx, idx2word, vocab_size, weights, provenance = self._validate_model(data)
             self.tokenizer.word2idx = word2idx
             self.tokenizer.idx2word = idx2word
             self.tokenizer.vocab_size = vocab_size
             self.weights = weights
+            self.training_provenance = provenance
             self.is_trained = bool(weights)
         except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError):
             # Invalid/corrupt model files are ignored; no untrusted structure is executed.
             self.tokenizer = SimpleTokenizer()
             self.weights = {}
+            self.training_provenance = []
             self.is_trained = False
 
     @staticmethod
