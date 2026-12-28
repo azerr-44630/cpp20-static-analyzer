@@ -50,7 +50,11 @@ class ToolManager:
                 value = unary[type(node.op)](evaluate(node.operand))
             else:
                 raise ValueError("Yalnız ədədlər və +, -, *, /, //, %, ** əməliyyatları dəstəklənir.")
-            if not isinstance(value, (int, float)) or not math.isfinite(value) or abs(value) > 1e100:
+            if not isinstance(value, (int, float)):
+                raise ValueError("Hesablama nəticəsi ədəd deyil.")
+            if isinstance(value, int) and value.bit_length() > 333:
+                raise ValueError("Hesablama nəticəsi icazə verilən həddi aşır.")
+            if isinstance(value, float) and (not math.isfinite(value) or abs(value) > 1e100):
                 raise ValueError("Hesablama nəticəsi icazə verilən həddi aşır.")
             return value
 
