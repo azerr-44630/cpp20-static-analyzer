@@ -35,6 +35,37 @@ class DefenseContractTests(unittest.TestCase):
         self.assertEqual(payload["event_id"], "evt-001")
         self.assertEqual(payload["observed_at"], NOW.isoformat())
 
+    def test_rejects_unsupported_schema_versions(self):
+        with self.assertRaisesRegex(ValueError, "unsupported event schema"):
+            SecurityEvent(
+                event_id="evt-v2",
+                observed_at=NOW,
+                received_at=NOW,
+                source="app",
+                tenant_ref="tenant-1",
+                asset_ref="api",
+                action="login",
+                outcome="denied",
+                schema_version="2.0",
+            )
+        with self.assertRaisesRegex(ValueError, "unsupported event batch schema"):
+            EventBatch("batch-v2", NOW, (event(),), schema_version="2.0")
+
+    def test_retains_observed_and_received_clock_skew(self):
+        later = datetime(2026, 12, 28, 14, 0, tzinfo=timezone.utc)
+        delayed = SecurityEvent(
+            event_id="evt-delayed",
+            observed_at=NOW,
+            received_at=later,
+            source="app",
+            tenant_ref="tenant-1",
+            asset_ref="api",
+            action="request",
+            outcome="ok",
+        )
+        self.assertEqual(delayed.to_dict()["observed_at"], NOW.isoformat())
+        self.assertEqual(delayed.to_dict()["received_at"], later.isoformat())
+
     def test_rejects_naive_timestamps_and_unbounded_identifiers(self):
         with self.assertRaisesRegex(ValueError, "timezone-aware"):
             SecurityEvent(
@@ -154,6 +185,39 @@ class DefenseContractTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "exceeds 500 items"):
             ObserveOnlyPolicy().evaluate(event(), many)
+
+    def test_batch_bounds_generator_consumption(self):
+        visited = []
+
+        def unbounded_events():
+            for index in range(10000):
+                visited.append(index)
+                yield SecurityEvent(
+                    event_id=f"evt-{index}",
+                    observed_at=NOW,
+                    received_at=NOW,
+                    source="app",
+                    tenant_ref="tenant-1",
+                    asset_ref="api",
+                    action="request",
+                    outcome="ok",
+                )
+
+        with self.assertRaisesRegex(ValueError, "exceeds 500 events"):
+            EventBatch("batch-generator", NOW, unbounded_events())
+        self.assertEqual(len(visited), 501)
+
+    def test_evidence_generator_consumption_is_bounded(self):
+        visited = []
+
+        def unbounded_evidence():
+            for index in range(10000):
+                visited.append(index)
+                yield Evidence(f"ev-{index}", "evt-001", "signal", "proxy", "summary", NOW)
+
+        with self.assertRaisesRegex(ValueError, "exceeds 500 items"):
+            ObserveOnlyPolicy().evaluate(event(), unbounded_evidence())
+        self.assertEqual(len(visited), 501)
 
     def test_batch_enforces_event_count_limit(self):
         events = tuple(
