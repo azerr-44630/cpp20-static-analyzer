@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 from rse.defense import (
     DecisionMode,
+    EventBatch,
     Evidence,
     ObserveOnlyPolicy,
     PermittedAction,
@@ -87,6 +88,62 @@ class DefenseContractTests(unittest.TestCase):
         duplicate = Evidence("ev-1", "evt-001", "signal", "proxy", "summary", NOW)
         with self.assertRaisesRegex(ValueError, "duplicate evidence_id"):
             policy.evaluate(event(), (duplicate, duplicate))
+
+    def test_event_batch_is_canonical_and_rejects_duplicate_events(self):
+        batch = EventBatch("batch-001", NOW, (event(),))
+        self.assertEqual(batch.to_json(), EventBatch("batch-001", NOW, (event(),)).to_json())
+        self.assertEqual(batch.to_dict()["events"][0]["event_id"], "evt-001")
+        with self.assertRaisesRegex(ValueError, "duplicate event_id"):
+            EventBatch("batch-dup", NOW, (event(), event()))
+
+    def test_batch_policy_replay_is_deterministic_and_observe_only(self):
+        second_event = SecurityEvent(
+            event_id="evt-002",
+            observed_at=NOW,
+            received_at=NOW,
+            source="app-log",
+            tenant_ref="tenant-hash-01",
+            asset_ref="service-api",
+            action="logout",
+            outcome="success",
+        )
+        batch = EventBatch("batch-002", NOW, (event(), second_event))
+        evidence = (
+            Evidence("ev-2", "evt-001", "rate_signal", "proxy", "rate elevated", NOW),
+            Evidence("ev-1", "evt-002", "auth_signal", "auth", "auth observed", NOW),
+        )
+        policy = ObserveOnlyPolicy()
+        first = policy.evaluate_batch(batch, evidence)
+        second = policy.evaluate_batch(batch, tuple(reversed(evidence)))
+        self.assertEqual([item.to_dict() for item in first], [item.to_dict() for item in second])
+        self.assertTrue(all(item.mode == DecisionMode.OBSERVE_ONLY for item in first))
+        self.assertTrue(all(item.action == PermittedAction.NONE for item in first))
+
+    def test_batch_rejects_foreign_or_duplicate_evidence(self):
+        batch = EventBatch("batch-003", NOW, (event(),))
+        foreign = Evidence("ev-x", "evt-other", "signal", "proxy", "summary", NOW)
+        with self.assertRaisesRegex(ValueError, "outside the batch"):
+            ObserveOnlyPolicy().evaluate_batch(batch, (foreign,))
+        duplicate = Evidence("ev-x", "evt-001", "signal", "proxy", "summary", NOW)
+        with self.assertRaisesRegex(ValueError, "duplicate evidence_id"):
+            ObserveOnlyPolicy().evaluate_batch(batch, (duplicate, duplicate))
+
+    def test_batch_enforces_event_count_limit(self):
+        events = tuple(
+            SecurityEvent(
+                event_id=f"evt-{index}",
+                observed_at=NOW,
+                received_at=NOW,
+                source="app",
+                tenant_ref="tenant-1",
+                asset_ref="api",
+                action="request",
+                outcome="ok",
+            )
+            for index in range(501)
+        )
+        with self.assertRaisesRegex(ValueError, "exceeds 500 events"):
+            EventBatch("batch-large", NOW, events)
 
     def test_evidence_serialization_redacts_secret_like_content(self):
         item = Evidence(
