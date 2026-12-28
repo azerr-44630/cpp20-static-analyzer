@@ -233,3 +233,24 @@ test("does not merge ambiguous duplicate function names into a summary", () => {
   const result = analyzeSource(source, "ambiguous.ts");
   assert.deepEqual(result.findings.map(x => x.rule_id), ["RSE-FE-003"]);
 });
+
+
+test("does not infer return-taint summaries through direct recursion", () => {
+  const source = [
+    "function recurse(value) { return recurse(value); }",
+    "function run() { const raw = location.search; eval(recurse(raw)); }"
+  ].join("\\n");
+  const result = analyzeSource(source, "recursive.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id), ["RSE-FE-003"]);
+});
+
+test("does not infer return-taint through mutual recursion or wrappers that depend on it", () => {
+  const source = [
+    "function first(value) { return second(value); }",
+    "function second(value) { return first(value); }",
+    "function wrapper(value) { return first(value); }",
+    "function run() { const raw = location.search; eval(wrapper(raw)); }"
+  ].join("\\n");
+  const result = analyzeSource(source, "mutual-recursion.ts");
+  assert.deepEqual(result.findings.map(x => x.rule_id), ["RSE-FE-003"]);
+});
