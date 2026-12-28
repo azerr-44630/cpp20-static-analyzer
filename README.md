@@ -7,6 +7,7 @@ See [the implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) for delivery ga
 ## Safety model
 
 - Explicit local repository root; no implicit target discovery.
+- CLI requires an existing directory supplied by the caller and rejects a symlink root.
 - Read-only source inspection only.
 - Path traversal and symlink inputs are rejected.
 - Source reads use no-follow file descriptors and descriptor-relative traversal where the platform supports it; file type and size are rechecked before reading.
@@ -25,6 +26,10 @@ Optional audit log:
 ```bash
 python -m rse.cli /path/to/approved/repository --audit-log ./logs/rse-audit.jsonl
 ```
+
+## JSON report contract
+
+The `--json` output is an array of finding objects. Stable field names, order, and enum serialization are covered by `tests/test_models.py`; see `docs/REPORT_SCHEMA.md`.
 
 ## Tests
 

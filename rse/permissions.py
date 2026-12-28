@@ -30,7 +30,10 @@ class ReadOnlyScope:
     max_file_bytes: int = 1_000_000
 
     def __post_init__(self) -> None:
-        resolved = self.root.expanduser().resolve(strict=True)
+        raw_root = self.root.expanduser()
+        if raw_root.is_symlink():
+            raise ScopeViolation("scope root must not be a symlink")
+        resolved = raw_root.resolve(strict=True)
         if not resolved.is_dir():
             raise ScopeViolation("scope root must be an existing directory")
         object.__setattr__(self, "root", resolved)
