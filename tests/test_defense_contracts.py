@@ -83,7 +83,7 @@ class DefenseContractTests(unittest.TestCase):
     def test_rejects_evidence_for_another_event_and_duplicate_ids(self):
         policy = ObserveOnlyPolicy()
         wrong = Evidence("ev-1", "evt-other", "signal", "proxy", "summary", NOW)
-        with self.assertRaisesRegex(ValueError, "evaluated event"):
+        with self.assertRaisesRegex(ValueError, "evaluation scope"):
             policy.evaluate(event(), (wrong,))
         duplicate = Evidence("ev-1", "evt-001", "signal", "proxy", "summary", NOW)
         with self.assertRaisesRegex(ValueError, "duplicate evidence_id"):
