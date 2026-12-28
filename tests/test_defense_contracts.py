@@ -122,7 +122,7 @@ class DefenseContractTests(unittest.TestCase):
     def test_batch_rejects_foreign_or_duplicate_evidence(self):
         batch = EventBatch("batch-003", NOW, (event(),))
         foreign = Evidence("ev-x", "evt-other", "signal", "proxy", "summary", NOW)
-        with self.assertRaisesRegex(ValueError, "outside the batch"):
+        with self.assertRaisesRegex(ValueError, "outside the evaluation scope"):
             ObserveOnlyPolicy().evaluate_batch(batch, (foreign,))
         duplicate = Evidence("ev-x", "evt-001", "signal", "proxy", "summary", NOW)
         with self.assertRaisesRegex(ValueError, "duplicate evidence_id"):
