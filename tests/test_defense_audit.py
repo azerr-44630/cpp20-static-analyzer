@@ -67,6 +67,14 @@ class AuditChainTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside the evaluation scope"):
             AuditEnvelope.create(1, GENESIS_HASH, event, (wrong,), decision)
 
+    def test_rejects_decision_review_state_that_disagrees_with_evidence(self):
+        event = make_event()
+        evidence = (Evidence("ev-1", "evt-001", "signal", "proxy", "summary", NOW),)
+        decision = ObserveOnlyPolicy().evaluate(event, evidence)
+        inconsistent = replace(decision, requires_human_review=False)
+        with self.assertRaisesRegex(ValueError, "review state"):
+            AuditEnvelope.create(1, GENESIS_HASH, event, evidence, inconsistent)
+
     def test_rejects_invalid_sequence_and_hash(self):
         event = make_event()
         decision = ObserveOnlyPolicy().evaluate(event)
