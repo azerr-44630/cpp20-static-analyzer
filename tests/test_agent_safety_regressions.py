@@ -155,6 +155,8 @@ class AgentSafetyRegressionTests(unittest.TestCase):
             self.assertEqual(result[0]["finding"]["type"], "raw_new_array")
             self.assertEqual(result[0]["decision"], "HUMAN_REVIEW_REQUIRED")
             self.assertFalse(result[0]["automatic_changes_allowed"])
+            self.assertIsNotNone(result[0]["knowledge"])
+            self.assertTrue(result[0]["related"])
 
 
 if __name__ == "__main__":
