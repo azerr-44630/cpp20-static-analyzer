@@ -6,8 +6,8 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Iterable
 from itertools import islice
+from typing import Any, Iterable
 
 from rse.audit import redact
 
@@ -89,7 +89,8 @@ class SecurityEvent:
         _identifier(self.asset_ref, "asset_ref")
         _text(self.action, "action", 128)
         _text(self.outcome, "outcome", 64)
-        _text(self.schema_version, "schema_version", 16)
+        if self.schema_version != _SCHEMA_VERSION:
+            raise ValueError("unsupported event schema version")
         _aware(self.observed_at, "observed_at")
         _aware(self.received_at, "received_at")
         if self.route_template is not None:
@@ -123,12 +124,13 @@ class EventBatch:
     def __post_init__(self) -> None:
         _identifier(self.batch_id, "batch_id")
         _aware(self.created_at, "created_at")
-        _text(self.schema_version, "schema_version", 16)
-        normalized = tuple(self.events)
-        if not normalized:
-            raise ValueError("event batch must not be empty")
+        if self.schema_version != _SCHEMA_VERSION:
+            raise ValueError("unsupported event batch schema version")
+        normalized = tuple(islice(self.events, _MAX_BATCH_EVENTS + 1))
         if len(normalized) > _MAX_BATCH_EVENTS:
             raise ValueError(f"event batch exceeds {_MAX_BATCH_EVENTS} events")
+        if not normalized:
+            raise ValueError("event batch must not be empty")
         if any(not isinstance(item, SecurityEvent) for item in normalized):
             raise ValueError("event batch may contain only SecurityEvent values")
         event_ids = [item.event_id for item in normalized]
@@ -214,6 +216,8 @@ class ObserveOnlyPolicy:
     def evaluate_batch(
         self, batch: EventBatch, evidence: Iterable[Evidence] = ()
     ) -> tuple[PolicyDecision, ...]:
+        if not isinstance(batch, EventBatch):
+            raise ValueError("batch must be an EventBatch")
         event_ids = {item.event_id for item in batch.events}
         items = _bounded_evidence(evidence, event_ids)
         evidence_ids = [item.evidence_id for item in items]
@@ -227,6 +231,8 @@ class ObserveOnlyPolicy:
     def evaluate(
         self, event: SecurityEvent, evidence: Iterable[Evidence] = ()
     ) -> PolicyDecision:
+        if not isinstance(event, SecurityEvent):
+            raise ValueError("event must be a SecurityEvent")
         items = _bounded_evidence(evidence, {event.event_id})
         ids = [item.evidence_id for item in items]
         if len(ids) != len(set(ids)):
