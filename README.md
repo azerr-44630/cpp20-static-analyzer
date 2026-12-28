@@ -41,6 +41,7 @@ python -m unittest discover -s tests -v
 - `RSE-PY-005`: JWT signature verification explicitly disabled in recognized decode calls.
 - `RSE-PY-006`: wildcard CORS origins combined with credentialed requests.
 - `RSE-PY-007`: literal JWT signing key passed directly to a recognized encode call.
+- `RSE-PY-008`: direct `eval()` or `exec()` call that may execute untrusted Python source; findings require data-flow validation.
 - `RSE-API-001`: informational review signal for sensitive FastAPI routes without a visible local or router-level authorization dependency.
 - `RSE-API-002`: low-confidence review signal for ID-only lookups of sensitive records without a visible school/tenant scope or recognized scope helper.
 - `RSE-API-003`: low-confidence review signal for sensitive write routes without a visible role/permission guard.

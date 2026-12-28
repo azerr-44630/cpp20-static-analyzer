@@ -151,6 +151,30 @@ class ScannerTests(unittest.TestCase):
             self.assertEqual(scan_repository(root), [])
 
 
+    def test_flags_eval_and_exec_as_dynamic_code_execution_sinks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "dynamic.py").write_text(
+                "result = eval(user_input)\n"
+                "exec(untrusted_source)\n",
+                encoding="utf-8",
+            )
+            findings = scan_repository(root)
+            self.assertEqual(
+                [finding.id for finding in findings],
+                ["RSE-PY-008", "RSE-PY-008"],
+            )
+            self.assertTrue(all(finding.severity.value == "High" for finding in findings))
+
+    def test_does_not_flag_ast_literal_eval(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "parser.py").write_text(
+                "value = ast.literal_eval(serialized_literal)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(scan_repository(root), [])
+
     def test_detects_literal_jwt_signing_key(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
