@@ -63,6 +63,20 @@ class ModelPoisoningAndPrivacyTests(unittest.TestCase):
             self.assertFalse(model.is_trained)
             self.assertEqual(model.weights, {})
 
+
+    def test_legacy_model_without_review_provenance_is_not_loaded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.json"
+            path.write_text(json.dumps({
+                "word2idx": {"<PAD>": 0, "<UNK>": 1, "<BOS>": 2, "<EOS>": 3, "hello": 4},
+                "idx2word": {"0": "<PAD>", "1": "<UNK>", "2": "<BOS>", "3": "<EOS>", "4": "hello"},
+                "vocab_size": 5,
+                "weights": {"4": {"4": 1}},
+            }), encoding="utf-8")
+            model = MicroLLM(str(path))
+            self.assertFalse(model.is_trained)
+            self.assertEqual(model.training_provenance, [])
+
     def test_oversized_and_symlink_model_files_are_ignored(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
