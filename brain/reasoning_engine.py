@@ -56,9 +56,12 @@ class ReasoningEngine:
 
         elif any(term in prompt_lower for term in ("osint", "ip", "server", "header", "domen təhlil", "skan", "scan", "yoxla", "test et", "audit")):
             domains = re.findall(r"(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}", prompt)
-            domain = domains[0] if domains else prompt
-            output_payload = self._run_skill("domain_osint", domain=domain)
-            steps.append({"type": "OBSERVATION", "text": "İstifadəçinin istədiyi public-domain OSINT sorğusu işlənildi."})
+            if domains:
+                output_payload = self._run_skill("domain_osint", domain=domains[0])
+                steps.append({"type": "OBSERVATION", "text": "İstifadəçinin göstərdiyi domen üzrə public OSINT sorğusu işlənildi."})
+            else:
+                output_payload = "OSINT sorğusu üçün konkret domen göstərilməyib; xarici sorğu göndərilmədi."
+                steps.append({"type": "THOUGHT", "text": "Domen göstərilmədiyi üçün xarici sorğu dayandırıldı."})
 
         elif any(phrase in prompt_lower for phrase in self.EXPLICIT_SEARCH_PHRASES):
             query = prompt
