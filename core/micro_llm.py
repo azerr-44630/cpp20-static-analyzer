@@ -195,6 +195,8 @@ class MicroLLM:
                     raise ValueError("Invalid target token")
                 if not isinstance(count, (int, float)) or isinstance(count, bool):
                     raise ValueError("Invalid transition count")
+                if isinstance(count, int) and count.bit_length() > 20:
+                    raise ValueError("Transition count outside bounds")
                 if not math.isfinite(count) or not 0 < count <= 1_000_000:
                     raise ValueError("Transition count outside bounds")
         if total_entries > MAX_WEIGHT_ENTRIES:
@@ -257,7 +259,7 @@ class MicroLLM:
             self.weights = weights
             self.training_provenance = provenance
             self.is_trained = bool(weights)
-        except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError):
+        except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError, OverflowError):
             # Invalid/corrupt model files are ignored; no untrusted structure is executed.
             self.tokenizer = SimpleTokenizer()
             self.weights = {}
@@ -289,6 +291,10 @@ class MicroLLM:
             raise ValueError("max_tokens must be between 1 and 100")
         if not isinstance(temperature, (int, float)) or isinstance(temperature, bool):
             raise ValueError("temperature must be numeric")
+        try:
+            temperature = float(temperature)
+        except (OverflowError, TypeError, ValueError) as exc:
+            raise ValueError("temperature must be between 0.1 and 2.0") from exc
         if not math.isfinite(temperature) or not 0.1 <= temperature <= 2.0:
             raise ValueError("temperature must be between 0.1 and 2.0")
         if not self.weights:
