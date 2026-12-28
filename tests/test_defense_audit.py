@@ -52,7 +52,7 @@ class AuditChainTests(unittest.TestCase):
         tampered = replace(first, event=changed_event)
         self.assertFalse(verify_audit_chain((tampered, second)))
         self.assertFalse(verify_audit_chain((second, first)))
-        self.assertFalse(verify_audit_chain((first,)))
+        self.assertFalse(verify_audit_chain((first,), expected_last_hash=second.record_hash))
 
     def test_trusted_anchor_detects_rewritten_chain_head(self):
         event = make_event()
