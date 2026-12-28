@@ -72,6 +72,13 @@ class KnowledgeEngine:
         if kind not in FACT_TYPES:
             raise ValueError("fact_type must be OBSERVED, INFERRED or TEACH")
         with self._connect() as conn:
+            existing = conn.execute(
+                "SELECT id FROM facts WHERE category=? AND topic=? AND content=? "
+                "AND status='PENDING_REVIEW' ORDER BY id LIMIT 1",
+                (category.strip(), topic.strip(), content.strip()),
+            ).fetchone()
+            if existing:
+                return existing[0]
             cursor = conn.execute(
                 "INSERT INTO facts(category,topic,content,confidence,created_at,fact_type,status) "
                 "VALUES(?,?,?,0.0,?,?, 'PENDING_REVIEW')",
