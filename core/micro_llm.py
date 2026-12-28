@@ -5,6 +5,7 @@ This is an experimental n-gram/transition model, not a transformer or general LL
 from __future__ import annotations
 
 import json
+import copy
 import math
 import os
 import random
@@ -77,25 +78,44 @@ class MicroLLM:
         if not isinstance(window_size, int) or not 1 <= window_size <= 5:
             raise ValueError("window_size must be between 1 and 5")
 
-        self.tokenizer.fit_text(corpus_text)
-        tokens = self.tokenizer.encode(corpus_text)
-        if len(tokens) < 2:
-            return "Təlim üçün ən azı iki token lazımdır."
-        if len(tokens) > 100_000:
-            raise ValueError("Token count exceeds the 100,000 token limit.")
+        previous_tokenizer, previous_weights, previous_trained = (
+            self.tokenizer, self.weights, self.is_trained
+        )
+        candidate_tokenizer = SimpleTokenizer()
+        candidate_tokenizer.word2idx = dict(previous_tokenizer.word2idx)
+        candidate_tokenizer.idx2word = dict(previous_tokenizer.idx2word)
+        candidate_tokenizer.vocab_size = previous_tokenizer.vocab_size
+        candidate_weights = {key: dict(value) for key, value in previous_weights.items()}
+        self.tokenizer = candidate_tokenizer
+        self.weights = candidate_weights
+        try:
+            self.tokenizer.fit_text(corpus_text)
+            tokens = self.tokenizer.encode(corpus_text)
+            if len(tokens) < 2:
+                self.tokenizer, self.weights, self.is_trained = (
+                    previous_tokenizer, previous_weights, previous_trained
+                )
+                return "Təlim üçün ən azı iki token lazımdır."
+            if len(tokens) > 100_000:
+                raise ValueError("Token count exceeds the 100,000 token limit.")
 
-        for _ in range(epochs):
-            for index in range(len(tokens) - 1):
-                context_length = min(index + 1, window_size)
-                context = tuple(tokens[index - context_length + 1:index + 1])
-                target = str(tokens[index + 1])
-                key = ",".join(map(str, context))
-                next_counts = self.weights.setdefault(key, {})
-                next_counts[target] = next_counts.get(target, 0) + 1
-                if len(self.weights) > MAX_CONTEXTS:
-                    raise ValueError("Model context count exceeds its safety limit.")
-        self.is_trained = bool(self.weights)
-        self.save_model()
+            for _ in range(epochs):
+                for index in range(len(tokens) - 1):
+                    context_length = min(index + 1, window_size)
+                    context = tuple(tokens[index - context_length + 1:index + 1])
+                    target = str(tokens[index + 1])
+                    key = ",".join(map(str, context))
+                    next_counts = self.weights.setdefault(key, {})
+                    next_counts[target] = next_counts.get(target, 0) + 1
+                    if len(self.weights) > MAX_CONTEXTS:
+                        raise ValueError("Model context count exceeds its safety limit.")
+            self.is_trained = bool(self.weights)
+            self.save_model()
+        except Exception:
+            self.tokenizer, self.weights, self.is_trained = (
+                previous_tokenizer, previous_weights, previous_trained
+            )
+            raise
         return (
             f"Yoxlanmış korpus təlim edildi; reviewer={reviewed_by.strip()}, "
             f"source={source_ref.strip()}, vocab={self.tokenizer.vocab_size}."
@@ -129,7 +149,7 @@ class MicroLLM:
         for token, index in word2idx.items():
             if not isinstance(token, str) or len(token) > 128 or not isinstance(index, int):
                 raise ValueError("Invalid token mapping")
-            if not 0 <= index < vocab_size or idx2word.get(index) != token:
+            if type(index) is not int or not 0 <= index < vocab_size or idx2word.get(index) != token:
                 raise ValueError("Inconsistent token mapping")
         if any(word2idx.get(token) != index for token, index in SPECIAL_TOKENS.items()):
             raise ValueError("Special tokens are missing or altered")
@@ -158,7 +178,15 @@ class MicroLLM:
             raise ValueError("Model contains too many transition entries")
         return word2idx, idx2word, vocab_size, weights
 
+    def _reject_symlink_path(self):
+        current = self.model_file
+        while current != current.parent:
+            if current.exists() and current.is_symlink():
+                raise OSError("Model path and parent directories must not be symlinks")
+            current = current.parent
+
     def save_model(self):
+        self._reject_symlink_path()
         self.model_file.parent.mkdir(parents=True, exist_ok=True)
         if self.model_file.is_symlink():
             raise OSError("Model path must not be a symlink")
@@ -190,6 +218,7 @@ class MicroLLM:
         self.weights = {}
         self.is_trained = False
         try:
+            self._reject_symlink_path()
             if self.model_file.is_symlink() or not self.model_file.is_file():
                 return
             if self.model_file.stat().st_size > MAX_MODEL_BYTES:
