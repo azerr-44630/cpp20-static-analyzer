@@ -1,13 +1,12 @@
 # G10 — Deterministic event and observe-only policy core
 
-**Status:** Partial implementation. PR #32 added event/evidence/decision contracts and deterministic observe-only policy; PR #33 added bounded batches and replay evaluation; PR #34 added hash-linked audit envelopes; PR #35 hardens schema and iterable boundaries.  
+**Status:** Partial implementation. PR #32 added event/evidence/decision contracts and deterministic observe-only policy; PR #33 added bounded batches and replay evaluation; PR #34 added hash-linked audit envelopes; PR #35 hardened schema and iterable boundaries.  
 **Version:** Event schema `1.0`; policy `1.0`; audit envelope `1.0`.
 
 ## Implemented contract
 
 - `SecurityEvent` is immutable and versioned. Event/source/tenant/asset identifiers are bounded opaque identifiers; tenant and asset references must be pseudonymous.
-- Event timestamps must be timezone-aware. Observation and receipt times are retained independently so clock skew and late arrival are measurable rather than silently normalized away.
-- Only supported schema versions are accepted.
+- Event and batch schema versions are validated. Event timestamps must be timezone-aware. Observation and receipt times are retained independently so clock skew and late arrival are measurable rather than silently normalized away.
 - `Evidence` is immutable, bounded, attributable, and tied to exactly one event. It is an observation, not an instruction or verdict.
 - Serialization redacts secret-like content using the existing shared audit redactor.
 - `EventBatch` bounds event count, iterable consumption, and canonical serialized size; it rejects duplicate event IDs and provides deterministic JSON serialization for replay fixtures.
