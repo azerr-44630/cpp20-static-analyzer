@@ -3,6 +3,7 @@ name: RSE Tests
 on:
   push:
     branches:
+      - main
       - security-engine-foundation
       - python-rule-modules
       - feat/rse-versioned-service-contract
