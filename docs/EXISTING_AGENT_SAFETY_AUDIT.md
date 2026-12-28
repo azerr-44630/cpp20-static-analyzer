@@ -1,44 +1,48 @@
-# Existing Agent and Learning Modules: Initial Safety Audit
+# Existing Agent and Learning Modules: Safety Audit and Remediation Status
 
-**Review basis:** Static source inspection of `agent_loop.py`, `experience_learner.py`, `inference_engine.py`, `risk_decision_engine.py`, and `knowledge_graph.py` on 2026-12-28.
-**Status:** Findings are preliminary code-review evidence, not proof of runtime exploitation. These modules must not control production security actions.
+**Review basis:** Static source inspection and regression testing on 2026-12-28.  
+**Scope:** Agent loop, experience learner, inference engine, risk decision engine, knowledge graph, rule memory, knowledge retrieval, tool adapters, model training, reasoning router, sandbox simulator, audit logging and frontend scanner.  
+**Status:** The original blockers below have been remediated in merged PRs. This does not make the system a production autonomous defense platform.
 
-## Stop-the-line findings
+## Original findings and remediation
 
-### 1. Confidence is not evidence-calibrated
-`experience_learner.py` raises confidence as a function of the number of stored examples (`0.70 + count * 0.05`) up to 0.99. Repetition does not prove correctness, independence, or generalization. The learner also treats the legacy default status `SUCCESS` as successful experience. This can make confidence look high without independent validation.
+| Finding | Remediation | Status |
+|---|---|---|
+| Confidence increased with repeated examples; legacy `SUCCESS` rows were trusted | Legacy rows move to `PENDING_REVIEW`; only explicitly reviewed successes can be used as examples; repetition no longer creates confidence | Remediated in PR #26 |
+| Risk engine could recommend automatic source changes from heuristic scores | Automatic authorization removed; priority is explicitly not a calibrated risk probability; all findings require human review | Remediated in PR #26 |
+| Knowledge-graph migration dropped incompatible tables | Incompatible tables are renamed to preserved legacy tables inside a transaction; no automatic table drop | Remediated in PR #26 |
+| Agent/inference modules expected stale analyzer fields | Adapters use current Tree-sitter finding contract and map finding types to graph concepts | Remediated in PR #26 |
+| Rule memory activated learned rules without review | New and re-proposed rules remain pending; only reviewed/approved rules enter evaluation | Remediated in PR #27 |
+| Tool calculator executed arbitrary expressions with `eval` | Replaced with a bounded AST arithmetic evaluator; names, calls, attributes and non-arithmetic syntax are rejected | Remediated in PR #27 |
+| HTTP fetch paths could reach private addresses or follow unsafe redirects | Pinned public-IP-only HTTP(S) helper; standard ports, DNS validation, connection pinning, redirect revalidation, size/time limits | Remediated in PR #27 |
+| Knowledge facts were trusted without provenance; DPAPI seeding dropped the facts table | Facts are pending by default, retrieval requires reviewer approval, seeding is additive/idempotent | Remediated in PR #28 |
+| Syntax errors and heuristic non-matches were labeled clean; simulation erased findings | Results now distinguish review/no-pattern-match/informational states; simulation never clears findings and never executes code | Remediated in PR #28 |
+| Model trained automatically and accepted unreviewed corpora/legacy weights | Training requires reviewer/source evidence; legacy weights without provenance are rejected; model JSON is bounded and validated | Remediated in PR #29 |
+| Generic prompts were sent to external web search | Generic prompts stay local; external search requires an explicit search request | Remediated in PR #29 |
+| License marker and audit log were symlink/secret-exposure risks | Symlink checks, private marker/log files, and common credential redaction added | Remediated in PR #29 |
+| Frontend scanner accepted symlink roots and had weak resource bounds | Root-path symlink rejection, strict UTF-8, file/byte/depth limits, bounded direct analysis | Remediated in PR #30 |
 
-**Required correction:** confidence must come from a calibrated evaluation set with reviewed labels, sample sufficiency, and uncertainty bounds. Unknown outcomes must remain unknown; no default-success labels.
+## Current boundaries
 
-### 2. Decision engine can recommend automatic source changes
-`risk_decision_engine.py` emits `AUTO_FIX_RECOMMENDED` from a simple rule score and a confidence value derived from whether a prior recommendation exists. That is not a safe authorization model and is unrelated to live-attack containment.
+- The risk engine emits human-review decisions, not automatic containment.
+- The priority field is an ordering aid, not a calibrated probability.
+- The knowledge graph contains curated review hints; it does not establish exploitability.
+- Knowledge facts and learned rules remain inactive until explicit review provenance is recorded.
+- The public-only HTTP helper is a bounded GET client, not a WAF/CDN/firewall integration.
+- The bundled MicroLLM is a small token-transition model, not a transformer or general-purpose LLM.
+- The sandbox simulator does not execute untrusted code and is not an OS/container isolation boundary.
+- The C++ analyzer performs syntax-tree checks, not compiler-semantic, type, ownership, or interprocedural analysis.
+- The frontend analyzer is bounded and heuristic; skipped or unsupported syntax must not be interpreted as clean.
+- No live response adapter, production telemetry, firewall rule mutation, account blocking, or deployment is enabled.
 
-**Required correction:** recommendations and permissions must be separate. Keep all write actions disabled. A deterministic policy governor must veto actions unless scope, evidence, authorization, expiry, rollback, and health checks all pass.
+## Remaining work
 
-### 3. Knowledge graph migration may destroy existing data
-`knowledge_graph.py` drops `agent_knowledge` and `knowledge_links` when their columns differ from the expected schema. A schema mismatch should not cause destructive table deletion.
+1. Define typed, versioned event, finding, evidence, decision and audit contracts.
+2. Build a deterministic policy governor independent of any model.
+3. Implement observe-only anomaly detection with route/tenant/time-aware baselines and labelled evaluation.
+4. Measure false positives, false negatives, alert volume and detection delay.
+5. Build human triage, review roles, evidence provenance and reversible feedback.
+6. Implement simulated response adapters with TTL, idempotency, blast-radius caps, postcondition checks, rollback and kill switch.
+7. Add read-only integrations and failure/load tests before considering any write capability.
 
-**Required correction:** versioned, transactional, backup-aware migrations; never drop user data automatically. Add migration tests for old, partial, and unexpected schemas.
-
-### 4. Agent module API drift
-`agent_loop.py` expects legacy analyzer methods and finding keys, while the parser-backed analyzer has a different interface. `inference_engine.py` and `risk_decision_engine.py` also assume legacy finding shapes. This indicates these agent paths may not be compatible with the current analyzer.
-
-**Required correction:** define a typed, versioned finding contract and add end-to-end tests before reconnecting these modules.
-
-### 5. Risk scores are arbitrary heuristics
-The current risk engine uses fixed values (70/40) and graph-edge counts as multipliers. These values are not empirically calibrated, do not model business context, and may overstate certainty.
-
-**Required correction:** represent severity, confidence, impact, and data sufficiency separately. Explain each factor and test calibration against labelled fixtures.
-
-## Required audit and remediation order
-
-1. Inventory every agent, AutoFixer, memory, model, tool, and integration entry point.
-2. Identify all filesystem, database, subprocess, network, and external API side effects.
-3. Add regression tests proving read-only behavior and no automatic execution or writes.
-4. Replace confidence inflation and success-by-default semantics.
-5. Replace destructive schema-reset logic with safe migrations.
-6. Reconcile the analyzer finding schema and retire stale entry points.
-7. Add typed event, evidence, decision, and audit contracts.
-8. Only then implement anomaly detection and response simulation.
-
-Until these gates pass, experimental learning and decision modules remain isolated demonstrations. They are not trusted autonomous security controls.
+Until those gates pass, experimental agent and learning modules are not trusted autonomous security controls.

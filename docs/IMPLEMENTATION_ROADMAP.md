@@ -14,18 +14,22 @@ RSE is not currently a live network IDS/SIEM/WAF controller. Production telemetr
 
 | Gate | Scope | Status | Evidence / boundary |
 |---|---|---|---|
-| G0 | Repository safety foundation | Complete | Explicit roots, bounded reads, symlink controls, audit redaction |
+| G0 | Repository safety foundation | Complete, bounded | Explicit roots, bounded reads, symlink controls, audit redaction; no guarantee against every concurrent filesystem race |
 | G1–G4 | Python AST, API authorization, tenant ownership, authentication lifecycle | Implemented, heuristic | Findings require human validation |
-| G5 | React/TypeScript AST and bounded taint | Implemented, bounded | Same-file and sanitizer limits documented |
+| G5 | React/TypeScript AST and bounded taint | Implemented, bounded | Parser-based analysis, source-size/file-count/depth limits; same-file and sanitizer limits documented |
 | G6 | Reporting and regression | Initial contract complete | Stable JSON; baseline/diff and rule metadata remain open |
 | G7 | C++20 syntax AST | Implemented on main | Tree-sitter parser, bounded reads and regression tests; not semantic/type analysis |
-| G8 | Autonomous defense architecture | Design baseline added | See `AUTONOMOUS_DEFENSE_ARCHITECTURE.md`; no runtime controls |
-| G9 | Existing agent/learning safety audit | Initial blockers documented | See `EXISTING_AGENT_SAFETY_AUDIT.md`; modules not trusted for production decisions |
+| G8 | Autonomous defense architecture | Design baseline merged | See `AUTONOMOUS_DEFENSE_ARCHITECTURE.md`; no runtime controls |
+| G9 | Existing agent/learning safety | Initial blockers remediated | PR #26: review-gated learning, non-destructive migrations, current finding contract, no auto-fix authorization |
+| G9.1 | Tool execution and network safety | Foundational controls merged | PR #27: bounded arithmetic parser, public-IP-pinned HTTP, redirect revalidation, normalized allowlist |
+| G9.2 | Knowledge integrity and sandbox verdicts | Foundational controls merged | PR #28: approved-fact retrieval, no destructive fact reset, honest review-only sandbox outcomes |
+| G9.3 | Model poisoning and prompt privacy | Foundational controls merged | PR #29: reviewed model training, model schema/provenance checks, no implicit external search |
+| G9.4 | Frontend scan scope and target validation | Foundational controls merged | PR #30: root symlink checks, strict UTF-8, resource limits, IP/domain validation |
 | G10 | Deterministic event + policy core | Not started | Observe-only; typed contracts and explainable policy |
-| G11 | Behavioral anomaly detection | Not started | Shadow mode, robust baselines, labelled evaluation |
-| G12 | Human review + feedback | Not started | Provenance, reviewer identity, reversible labels |
-| G13 | Reversible response simulation | Not started | Simulated adapters, TTL, idempotency, rollback and kill switch |
-| G14 | Read-only integrations and scale | Not started | WAF/CDN/firewall/SIEM/app log adapters; load and failure testing |
+| G11 | Behavioral anomaly detection | Not started | Shadow mode, robust baselines, labelled evaluation and false-positive budgets |
+| G12 | Human review + feedback workflow | Partial foundation | Learning/fact review provenance exists; centralized triage, reviewer roles and reversible feedback workflow remain open |
+| G13 | Reversible response simulation | Not started | Current sandbox is a text-only simulator, not an isolated execution environment or response adapter; TTL, idempotency, rollback and kill switch remain open |
+| G14 | Read-only integrations and scale | Not started | Public-only bounded HTTP helper exists; WAF/CDN/firewall/SIEM/app-log adapters and load/failure testing remain open |
 | G15 | Approved limited live response | Blocked by design gates | Human authorization and least privilege required |
 
 ## C++ analyzer scope and limitations
@@ -42,18 +46,18 @@ This is syntax analysis, not compiler semantic analysis:
 
 ## Immediate execution sequence
 
-1. Complete the safety audit of existing agent, learning, memory, AutoFixer, and integration modules. Resolve confidence inflation, success-by-default, destructive migrations, stale analyzer APIs, and uncalibrated risk scores.
+1. Complete the remaining entrypoint/integration audit, including any dormant legacy modules and data files.
 2. Define typed, versioned event, finding, evidence, decision, and audit schemas.
-3. Implement deterministic observe-only policy evaluation and redaction with replayable synthetic fixtures.
+3. Implement deterministic observe-only policy evaluation and redaction with replayable fixtures.
 4. Build robust route/tenant/time-aware baselines and evaluate in shadow mode against benign and labelled malicious data.
-5. Add human triage, reviewed feedback, provenance, and reversible learning.
+5. Extend human triage, reviewed feedback, provenance, and reversible learning into an operator workflow.
 6. Build simulated response adapters with explicit scope, TTL, idempotency, rollback, blast-radius limits, and a global kill switch.
-7. Add read-only integrations and load/failure tests.
+7. Add read-only WAF/CDN/firewall/SIEM/application-log integrations and load/failure tests.
 8. Consider live response only after every prior gate passes and the owner explicitly authorizes it.
 
 ## Non-negotiable safety boundaries
 
-- Keep this repository private; do not publish, mirror, or share its contents.
+- The owner has stated that this repository must not be shared. **The GitHub API currently reports the repository visibility as `public`; it is not private yet.** The owner must change visibility in GitHub Settings. Do not treat a private-intent statement or a PR description as an actual privacy control.
 - Work only in this RSE repository and dedicated feature branches.
 - Never modify `azerr-44630/rahat-oyren` from this workflow.
 - No production systems, credentials, student records, network scans, exploitation, arbitrary command execution, automatic source fixes, or deployment.
