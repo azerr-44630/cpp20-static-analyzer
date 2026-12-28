@@ -28,10 +28,11 @@ class AgentCore:
         results = []
         for finding in findings:
             kind = finding.get("type", "unknown")
-            related = self.knowledge_graph.traverse_graph(kind, max_depth=2)
+            knowledge_key = {"raw_new_array": "raw_pointer_array", "raw_new": "manual_memory_management"}.get(kind, kind)
+            related = self.knowledge_graph.traverse_graph(knowledge_key, max_depth=2)
             results.append({
                 "finding": finding,
-                "knowledge": self._lookup_knowledge(kind),
+                "knowledge": self._lookup_knowledge(knowledge_key),
                 "related": related,
                 "decision": "HUMAN_REVIEW_REQUIRED",
                 "automatic_changes_allowed": False,
